@@ -3,6 +3,7 @@ import { $ } from "bun"
 import { Effect } from "effect"
 import path from "path"
 import fs from "fs/promises"
+import iconv from "iconv-lite"
 import { File } from "../../src/file"
 import { Instance } from "../../src/project/instance"
 import { Filesystem } from "@/util/filesystem"
@@ -91,6 +92,86 @@ describe("file/index Filesystem patterns", () => {
         fn: async () => {
           const result = await read("multiline.txt")
           expect(result.content).toBe("line1\nline2\nline3")
+        },
+      })
+    })
+  })
+
+  describe("read() - GBK encoding", () => {
+    test("reads GBK encoded file correctly", async () => {
+      await using tmp = await tmpdir()
+      const filepath = path.join(tmp.path, "gbk.txt")
+      const gbkBuf = iconv.encode("Hello World 你好世界\n这是第二行 ABC 123\n", "gbk")
+      await fs.writeFile(filepath, gbkBuf)
+
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const result = await read("gbk.txt")
+          expect(result.type).toBe("text")
+          expect(result.content).toContain("你好世界")
+          expect(result.content).toContain("这是第二行")
+        },
+      })
+    })
+
+    test("reads GBK file with multiple lines", async () => {
+      await using tmp = await tmpdir()
+      const filepath = path.join(tmp.path, "gbk-lines.txt")
+      const lines = [
+        "Line 1: Hello World 你好世界",
+        "Line 2: 这是第二行 ABC 123",
+        "Line 3: GBK 编码测试 def",
+        "Line 4: 第四行内容 GHI",
+        "Line 5: 最后一行 JKL",
+      ]
+      const gbkBuf = iconv.encode(lines.join("\n"), "gbk")
+      await fs.writeFile(filepath, gbkBuf)
+
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const result = await read("gbk-lines.txt")
+          expect(result.type).toBe("text")
+          expect(result.content).toContain("Line 1: Hello World 你好世界")
+          expect(result.content).toContain("Line 3: GBK 编码测试 def")
+          expect(result.content).toContain("Line 5: 最后一行 JKL")
+        },
+      })
+    })
+
+    test("reads mixed GBK and ASCII correctly", async () => {
+      await using tmp = await tmpdir()
+      const filepath = path.join(tmp.path, "mixed.txt")
+      const gbkBuf = iconv.encode("Hello 你好 World 世界\n123 中文 456\n", "gbk")
+      await fs.writeFile(filepath, gbkBuf)
+
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const result = await read("mixed.txt")
+          expect(result.type).toBe("text")
+          expect(result.content).toContain("Hello")
+          expect(result.content).toContain("你好")
+          expect(result.content).toContain("World")
+          expect(result.content).toContain("世界")
+          expect(result.content).toContain("中文")
+        },
+      })
+    })
+
+    test("reads UTF-8 file correctly (not misdetected as GBK)", async () => {
+      await using tmp = await tmpdir()
+      const filepath = path.join(tmp.path, "utf8.txt")
+      await fs.writeFile(filepath, "Hello World 你好世界\nUTF-8 测试 123\n", "utf-8")
+
+      await Instance.provide({
+        directory: tmp.path,
+        fn: async () => {
+          const result = await read("utf8.txt")
+          expect(result.type).toBe("text")
+          expect(result.content).toContain("你好世界")
+          expect(result.content).toContain("UTF-8 测试")
         },
       })
     })

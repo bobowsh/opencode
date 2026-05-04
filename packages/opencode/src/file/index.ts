@@ -16,6 +16,7 @@ import { Protected } from "./protected"
 import { Ripgrep } from "./ripgrep"
 import { zod } from "@/util/effect-zod"
 import { NonNegativeInt, type DeepMutable, withStatics } from "@/util/schema"
+import * as Bom from "@/util/bom"
 
 export const Info = Schema.Struct({
   path: Schema.String,
@@ -547,10 +548,10 @@ export const layer = Layer.effect(
         }
       }
 
-      const content = yield* appFs.readFileString(full).pipe(
-        Effect.map((s) => s.trim()),
-        Effect.catch(() => Effect.succeed("")),
+      const fileContent = yield* Bom.readFileWithEncoding(appFs, full).pipe(
+        Effect.catch(() => Effect.succeed({ bom: false, text: "", encoding: "utf-8" as const })),
       )
+      const content = fileContent.text.trim()
 
       if (ctx.project.vcs === "git") {
         let diff = yield* gitText(["-c", "core.fsmonitor=false", "diff", "--", file])
