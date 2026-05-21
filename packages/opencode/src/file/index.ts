@@ -16,6 +16,7 @@ import * as Log from "@opencode-ai/core/util/log"
 import { Protected } from "./protected"
 import { Ripgrep } from "./ripgrep"
 import { NonNegativeInt, type DeepMutable } from "@opencode-ai/core/schema"
+import * as Bom from "@/util/bom"
 
 export const Info = Schema.Struct({
   path: Schema.String,
@@ -543,8 +544,8 @@ export const layer = Layer.effect(
         }
       }
 
-      const content = yield* appFs.readFileString(full).pipe(
-        Effect.map((s) => s.trim()),
+      const content = yield* Bom.readFileWithEncoding(appFs, full).pipe(
+        Effect.map((s) => s.text.trim()),
         Effect.catch(() => Effect.succeed("")),
       )
 
