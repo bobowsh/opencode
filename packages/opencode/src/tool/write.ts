@@ -9,6 +9,8 @@ import { Bus } from "../bus"
 import { File } from "../file"
 import { FileWatcher } from "../file/watcher"
 import { Format } from "../format"
+import { Config } from "../config/config"
+import { ConfigEncoding } from "../config/encoding"
 import { AppFileSystem } from "@opencode-ai/core/filesystem"
 import { InstanceState } from "@/effect/instance-state"
 import { trimDiff } from "./edit"
@@ -31,6 +33,8 @@ export const WriteTool = Tool.define(
     const fs = yield* AppFileSystem.Service
     const bus = yield* Bus.Service
     const format = yield* Format.Service
+    const config = yield* Config.Service
+
     return {
       description: DESCRIPTION,
       parameters: Parameters,
@@ -45,7 +49,11 @@ export const WriteTool = Tool.define(
           const exists = yield* fs.existsSafe(filepath)
           const source = exists
             ? yield* Bom.readFileWithEncoding(fs, filepath)
-            : { bom: false, text: "", encoding: "utf8" }
+            : {
+                bom: false,
+                text: "",
+                encoding: ConfigEncoding.getFileEncoding(filepath, (yield* config.get()).fileEncoding),
+              }
           const next = Bom.split(params.content)
           const desiredBom = source.bom || next.bom
           const desiredEncoding = source.encoding
