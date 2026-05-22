@@ -56,6 +56,15 @@ export function detectEncoding(buffer: Uint8Array): string {
   return "utf8"
 }
 
+/** 根据检测到的编码解码字节数据，支持 GBK/latin1 等非 UTF-8 编码 */
+export function decodeWithEncoding(buffer: Uint8Array): string {
+  const encoding = detectEncoding(buffer)
+  if (encoding === "gbk" || encoding === "latin1") {
+    return iconv.decode(Buffer.from(buffer), encoding)
+  }
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(buffer)
+}
+
 export const readFile = Effect.fn("Bom.readFile")(function* (fs: AppFileSystem.Interface, filePath: string) {
   return split(new TextDecoder("utf-8", { ignoreBOM: true }).decode(yield* fs.readFile(filePath)))
 })
