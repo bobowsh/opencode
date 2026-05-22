@@ -258,7 +258,7 @@ const loadState = Effect.fn("TuiConfig.loadState")(function* (ctx: { directory: 
 
   return {
     config: result,
-    dirs: result.plugin?.length ? dirs : [],
+    dirs: Flag.OPENCODE_DISABLE_DEFAULT_PLUGINS ? [] : result.plugin?.length ? dirs : [],
   }
 })
 
