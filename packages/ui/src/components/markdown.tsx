@@ -34,7 +34,7 @@ const config = {
   FORBID_TAGS: ["style"],
   FORBID_CONTENTS: ["style", "script"],
   ADD_TAGS: ["svg", "path"],
-  ADD_ATTR: ["d", "viewBox", "preserveAspectRatio", "xmlns", "target"],
+  ADD_ATTR: ["class", "d", "viewBox", "preserveAspectRatio", "xmlns", "target"],
 }
 
 const iconPaths = {
@@ -227,6 +227,58 @@ function setupCodeCopy(root: HTMLDivElement, getLabels: () => CopyLabels) {
   }
 }
 
+// 将 shiki 高亮后的 mermaid 代码块转换为 <div class="mermaid">
+export function transformMermaidHtml(html: string) {
+  return html.replace(
+    /<pre[^>]*>[\s\S]*?<code[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/g,
+    (match, codeContent) => {
+      const rawText = codeContent.replace(/<[^>]+>/g, "")
+      const trimmed = rawText.trim()
+      if (!trimmed) return match
+
+      const firstLine = trimmed.split("\n")[0]?.trim()
+      if (!firstLine) return match
+      if (!/^(graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|quadrantChart|xychart|requirementDiagram|journey|gitgraph|mindmap|timeline|zenuml|sankey|block|packet|kanban|architecture-beta)/i.test(firstLine)) return match
+
+      const decoded = rawText
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+
+      return `<div class="mermaid">${decoded.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>`
+    },
+  )
+}
+
+// 动态导入 mermaid（不增大主 bundle）
+function getMermaid() {
+  return import("mermaid").then((m) => m.default)
+}
+
+let mermaidInitialized = false
+
+async function renderMermaid(container: HTMLElement) {
+  const mermaidDivs = container.querySelectorAll<HTMLElement>(".mermaid:not([data-processed])")
+  if (mermaidDivs.length === 0) return
+
+  // 先标记防重复，再尝试渲染
+  for (const div of mermaidDivs) div.setAttribute("data-processed", "true")
+
+  const mermaid = await getMermaid()
+  if (!mermaidInitialized) {
+    mermaid.initialize({ startOnLoad: false })
+    mermaidInitialized = true
+  }
+
+  try {
+    await mermaid.run({ nodes: Array.from(mermaidDivs) })
+  } catch {
+    // mermaid 渲染失败时保持原样显示
+  }
+}
+
 function touch(key: string, value: Entry) {
   cache.delete(key)
   cache.set(key, value)
@@ -277,8 +329,9 @@ export function Markdown(
 
           const next = await Promise.resolve(marked.parse(block.src))
           const safe = sanitize(next)
-          if (key && hash) touch(key, { hash, html: safe })
-          return safe
+          const withMermaid = transformMermaidHtml(safe)
+          if (key && hash) touch(key, { hash, html: withMermaid })
+          return withMermaid
         }),
       )
         .then((list) => list.join(""))
@@ -330,6 +383,8 @@ export function Markdown(
         copy: i18n.t("ui.message.copy"),
         copied: i18n.t("ui.message.copied"),
       }))
+
+    void renderMermaid(container)
   })
 
   onCleanup(() => {

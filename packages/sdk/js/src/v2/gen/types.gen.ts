@@ -1289,6 +1289,12 @@ export type Config = {
   tools?: {
     [key: string]: boolean
   }
+  fileEncoding?: {
+    map?: {
+      [key: string]: "gbk" | "utf8"
+    }
+    default?: "gbk" | "utf8"
+  }
   attachment?: AttachmentConfig
   enterprise?: {
     url?: string
@@ -4647,6 +4653,37 @@ export type FileReadResponses = {
 }
 
 export type FileReadResponse = FileReadResponses[keyof FileReadResponses]
+
+export type FileWriteData = {
+  body?: {
+    path: string
+    content: string
+  }
+  path?: never
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/file/write"
+}
+
+export type FileWriteErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+}
+
+export type FileWriteError = FileWriteErrors[keyof FileWriteErrors]
+
+export type FileWriteResponses = {
+  /**
+   * Write success
+   */
+  200: boolean
+}
+
+export type FileWriteResponse = FileWriteResponses[keyof FileWriteResponses]
 
 export type FileStatusData = {
   body?: never

@@ -250,6 +250,14 @@
     border-bottom: 1px solid var(--border-weak-base);
   }
 
+  /* Mermaid 图表容器 */
+  .mermaid {
+    display: flex;
+    justify-content: center;
+    margin: 24px 0;
+    overflow-x: auto;
+  }
+
   /* Images */
   img {
     max-width: 100%;

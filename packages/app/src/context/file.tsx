@@ -28,10 +28,12 @@ import {
   type FileState,
   type FileSelection,
   type FileViewState,
+  type FileWriteResult,
+  type MarkdownViewMode,
   type SelectedLineRange,
 } from "./file/types"
 
-export type { FileSelection, SelectedLineRange, FileViewState, FileState }
+export type { FileSelection, SelectedLineRange, FileViewState, FileState, MarkdownViewMode, FileWriteResult }
 export { selectionFromLines }
 export {
   evictContentLru,
@@ -240,6 +242,93 @@ export const { use: useFile, provider: FileProvider } = createSimpleContext({
     const setSelectedLines = (input: string, range: SelectedLineRange | null) =>
       withPath(input, (file) => view().setSelectedLines(file, range))
 
+    /** 设置指定文件的编辑草稿 */
+    const setDraft = (input: string, content: string) => {
+      const file = path.normalize(input)
+      if (!file) return
+      ensure(file)
+      setStore(
+        "file",
+        file,
+        produce((draft) => {
+          draft.draft = content
+        }),
+      )
+    }
+
+    /** 将指定文件的草稿提交到磁盘 */
+    const submitDraft = async (input: string): Promise<FileWriteResult> => {
+      const file = path.normalize(input)
+      if (!file) return { ok: false, error: "Invalid path" }
+      const state = store.file[file]
+      if (!state?.draft) return { ok: false, error: "No draft to submit" }
+
+      setStore(
+        "file",
+        file,
+        produce((draft) => {
+          draft.saving = true
+        }),
+      )
+
+      try {
+        await sdk.client.file.write({
+          path: file,
+          content: state.draft,
+        })
+        batch(() => {
+          setStore(
+            "file",
+            file,
+            produce((draft) => {
+              draft.saving = false
+              draft.savedAt = Date.now()
+              draft.draft = undefined
+            }),
+          )
+        })
+        return { ok: true }
+      } catch (e) {
+        const message = errorMessage(e, "写入文件失败")
+        setStore(
+          "file",
+          file,
+          produce((draft) => {
+            draft.saving = false
+          }),
+        )
+        return { ok: false, error: message }
+      }
+    }
+
+    /** 丢弃指定文件的草稿，重新加载磁盘内容 */
+    const revertDraft = (input: string) => {
+      const file = path.normalize(input)
+      if (!file) return
+      setStore(
+        "file",
+        file,
+        produce((draft) => {
+          draft.draft = undefined
+        }),
+      )
+      void load(file, { force: true })
+    }
+
+    /** 设置 Markdown 文件的查看模式 */
+    const setMarkdownViewMode = (input: string, mode: MarkdownViewMode) => {
+      const file = path.normalize(input)
+      if (!file) return
+      ensure(file)
+      setStore(
+        "file",
+        file,
+        produce((draft) => {
+          draft.markdownViewMode = mode
+        }),
+      )
+    }
+
     onCleanup(() => {
       stop()
       viewCache.clear()
@@ -273,6 +362,10 @@ export const { use: useFile, provider: FileProvider } = createSimpleContext({
       setScrollLeft,
       selectedLines,
       setSelectedLines,
+      setDraft,
+      submitDraft,
+      revertDraft,
+      setMarkdownViewMode,
       searchFiles: (query: string) => search(query, "false"),
       searchFilesAndDirectories: (query: string) => search(query, "true"),
     }

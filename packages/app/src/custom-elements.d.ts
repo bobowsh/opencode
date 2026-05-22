@@ -1,1 +1,9 @@
-../../ui/src/custom-elements.d.ts
+import { DIFFS_TAG_NAME } from "@pierre/diffs"
+
+declare module "solid-js" {
+  namespace JSX {
+    interface IntrinsicElements {
+      [DIFFS_TAG_NAME]: import("solid-js").HTMLAttributes<HTMLElement>
+    }
+  }
+}
