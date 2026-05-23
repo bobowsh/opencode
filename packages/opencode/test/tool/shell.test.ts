@@ -1,6 +1,7 @@
 import { describe, expect } from "bun:test"
 import { Cause, Effect, Exit, Layer } from "effect"
 import type * as Scope from "effect/Scope"
+import iconv from "iconv-lite"
 import os from "os"
 import path from "path"
 import { Config } from "@/config/config"
@@ -1148,6 +1149,74 @@ describe("tool.shell abort", () => {
         expect(result.output).toContain("first")
         expect(result.output).toContain("second")
         expect(updates.length).toBeGreaterThan(1)
+      }),
+    ),
+  )
+})
+
+describe("tool.shell encoding", () => {
+  each("decodes GBK shell output", ({ label }) =>
+    runIn(
+      projectRoot,
+      Effect.gen(function* () {
+        if (PS.has(label)) return // PowerShell 引号问题跳过
+        const tmpDir = yield* tmpdirScoped()
+        const gbkBytes = Array.from(iconv.encode("中文输出", "gbk"))
+        const scriptFile = path.join(tmpDir, "gbk-test.js")
+        yield* Effect.promise(() =>
+          Bun.write(
+            scriptFile,
+            `process.stdout.write(Buffer.from([${gbkBytes.join(",")}]))`,
+          ),
+        )
+        const result = yield* run({
+          command: `${bin} ${quote(scriptFile)}`,
+          description: "Output GBK encoded text",
+        })
+        expect(result.metadata.exit).toBe(0)
+        expect(result.output.trim().startsWith("中文输出")).toBe(true)
+      }),
+    ),
+  )
+
+  each("decodes UTF-8 Chinese output unchanged", ({ label }) =>
+    runIn(
+      projectRoot,
+      Effect.gen(function* () {
+        if (PS.has(label)) return
+        const tmpDir = yield* tmpdirScoped()
+        const scriptFile = path.join(tmpDir, "utf8-test.js")
+        yield* Effect.promise(() => Bun.write(scriptFile, "console.log('你好世界')"))
+        const result = yield* run({
+          command: `${bin} ${quote(scriptFile)}`,
+          description: "Output UTF-8 Chinese text",
+        })
+        expect(result.metadata.exit).toBe(0)
+        expect(result.output.trim()).toContain("你好世界")
+      }),
+    ),
+  )
+
+  each("decodes mixed ASCII and GBK output", ({ label }) =>
+    runIn(
+      projectRoot,
+      Effect.gen(function* () {
+        if (PS.has(label)) return
+        const tmpDir = yield* tmpdirScoped()
+        const gbkBytes = Array.from(iconv.encode("中文", "gbk"))
+        const scriptFile = path.join(tmpDir, "mixed-test.js")
+        yield* Effect.promise(() =>
+          Bun.write(
+            scriptFile,
+            `process.stdout.write(Buffer.from([0x65,0x63,0x68,0x6f,0x3a,0x20,${gbkBytes.join(",")}]))`,
+          ),
+        )
+        const result = yield* run({
+          command: `${bin} ${quote(scriptFile)}`,
+          description: "Output mixed ASCII and GBK text",
+        })
+        expect(result.metadata.exit).toBe(0)
+        expect(result.output.trim()).toContain("echo: 中文")
       }),
     ),
   )
