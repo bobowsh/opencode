@@ -54,6 +54,23 @@ const sourcemapsFlag = process.argv.includes("--sourcemaps")
 const plugin = createSolidTransformPlugin()
 const skipEmbedWebUi = process.argv.includes("--skip-embed-web-ui")
 
+const targetFilter = process.argv.includes("--target")
+const targetFilterSet = targetFilter
+  ? new Set(
+      process.argv[process.argv.indexOf("--target") + 1]
+        .split(",")
+        .map(t => t.trim())
+        .map(t => t.replace(/^win32-/, "windows-"))
+    )
+  : null
+
+function targetName(item: { os: string; arch: string; abi?: string; avx2?: false }) {
+  const os = item.os === "win32" ? "windows" : item.os
+  const baseline = item.avx2 === false ? "baseline" : undefined
+  const abi = item.abi === undefined ? undefined : item.abi
+  return [os, item.arch, baseline, abi].filter(Boolean).join("-")
+}
+
 const createEmbeddedWebUIBundle = async () => {
   console.log(`Building Web UI to embed in the binary`)
   const appDir = path.join(import.meta.dirname, "../../app")
@@ -143,26 +160,28 @@ const allTargets: {
   },
 ]
 
-const targets = singleFlag
-  ? allTargets.filter((item) => {
-      if (item.os !== process.platform || item.arch !== process.arch) {
-        return false
-      }
+const targets = targetFilterSet
+  ? allTargets.filter(item => targetFilterSet.has(targetName(item)))
+  : singleFlag
+    ? allTargets.filter((item) => {
+        if (item.os !== process.platform || item.arch !== process.arch) {
+          return false
+        }
 
-      // When building for the current platform, prefer a single native binary by default.
-      // Baseline binaries require additional Bun artifacts and can be flaky to download.
-      if (item.avx2 === false) {
-        return baselineFlag
-      }
+        // When building for the current platform, prefer a single native binary by default.
+        // Baseline binaries require additional Bun artifacts and can be flaky to download.
+        if (item.avx2 === false) {
+          return baselineFlag
+        }
 
-      // also skip abi-specific builds for the same reason
-      if (item.abi !== undefined) {
-        return false
-      }
+        // also skip abi-specific builds for the same reason
+        if (item.abi !== undefined) {
+          return false
+        }
 
-      return true
-    })
-  : allTargets
+        return true
+      })
+    : allTargets
 
 await $`rm -rf dist`
 
