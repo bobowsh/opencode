@@ -40,8 +40,11 @@ import { Heap } from "./cli/heap"
 import { drizzle } from "drizzle-orm/bun-sqlite"
 import { ensureProcessMetadata } from "@opencode-ai/core/util/opencode-process"
 import { isRecord } from "@/util/record"
+import { readFileSync, unlinkSync } from "fs"
 
 const processMetadata = ensureProcessMetadata("main")
+
+const pidFile = path.join(Global.Path.state, "opencode.pid")
 
 process.on("unhandledRejection", (e) => {
   Log.Default.error("rejection", {
@@ -92,6 +95,23 @@ const cli = yargs(args)
     if (opts.pure) {
       process.env.OPENCODE_PURE = "1"
     }
+
+    // 单实例检测：杀掉已有进程，确保只有一个实例运行
+    try {
+      const oldPidStr = await Bun.file(pidFile).text()
+      const oldPid = Number(oldPidStr.trim())
+      if (!Number.isNaN(oldPid) && oldPid !== process.pid) {
+        try {
+          process.kill(oldPid, "SIGTERM")
+          await new Promise(r => setTimeout(r, 300))
+        } catch {
+          // 进程已结束
+        }
+      }
+    } catch {
+      // PID 文件还不存在
+    }
+    await Bun.write(pidFile, String(process.pid))
 
     await Log.init({
       print: process.argv.includes("--print-logs"),
@@ -243,6 +263,14 @@ try {
   }
   process.exitCode = 1
 } finally {
+  // 清理 PID 文件
+  try {
+    const current = readFileSync(pidFile, "utf8").trim()
+    if (current === String(process.pid)) {
+      unlinkSync(pidFile)
+    }
+  } catch {}
+
   // Some subprocesses don't react properly to SIGTERM and similar signals.
   // Most notably, some docker-container-based MCP servers don't handle such signals unless
   // run using `docker run --init`.
