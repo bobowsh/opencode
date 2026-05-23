@@ -1,0 +1,5 @@
+Hello World 你好世界
+这是第二行测试 ABC 123
+第三行：编码保持功能验证
+New line: 新增的一行内容 ABC
+Second edit: 第二次编辑 DEF
