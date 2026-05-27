@@ -690,7 +690,7 @@ function DiffViewer(props: { api: TuiPluginApi }) {
               </box>
             </Match>
             <Match when={!diff.loading}>
-              <PanelGroup axis="x">
+              <PanelGroup axis="x" flexGrow={1} minHeight={0}>
                 <Show when={showFileTree()}>
                   <DiffViewerFileTree
                     files={files()}
