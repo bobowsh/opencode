@@ -15,6 +15,7 @@ export default defineConfig({
     // Improves production stack traces
     keepNames: true,
   },
+
   build: {
     sourcemap: true,
   },

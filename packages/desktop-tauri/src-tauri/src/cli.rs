@@ -72,13 +72,44 @@ pub struct TerminatedPayload {
 #[derive(Clone, Debug)]
 pub struct CommandChild {
     kill: mpsc::Sender<()>,
+    pid: u32,
 }
 
 impl CommandChild {
     pub fn kill(&self) -> std::io::Result<()> {
-        self.kill
+        let result = self
+            .kill
             .try_send(())
-            .map_err(|e| std::io::Error::other(e.to_string()))
+            .map_err(|e| std::io::Error::other(e.to_string()));
+        // 直接 OS 级杀进程作为后备，不依赖 tokio runtime 处理 channel 消息
+        kill_pid(self.pid);
+        result
+    }
+}
+
+fn kill_pid(pid: u32) {
+    if pid == 0 {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+        let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pid) };
+        if handle.is_null() {
+            return;
+        }
+        unsafe {
+            TerminateProcess(handle, 1);
+            CloseHandle(handle);
+        }
+    }
+    #[cfg(unix)]
+    {
+        let _ = std::process::Command::new("kill")
+            .arg("-9")
+            .arg(pid.to_string())
+            .output();
     }
 }
 
@@ -479,6 +510,7 @@ pub fn spawn_command(
     }
 
     let mut child = wrap.spawn()?;
+    let pid = child.id().unwrap_or(0);
     let guard = Arc::new(tokio::sync::RwLock::new(()));
     let (tx, rx) = mpsc::channel(256);
     let (kill_tx, mut kill_rx) = mpsc::channel(1);
@@ -536,7 +568,7 @@ pub fn spawn_command(
     let event_stream = ReceiverStream::new(rx);
     let event_stream = sqlite_migration::logs_middleware(app.clone(), event_stream);
 
-    Ok((event_stream, CommandChild { kill: kill_tx }))
+    Ok((event_stream, CommandChild { kill: kill_tx, pid }))
 }
 
 fn signal_from_status(status: std::process::ExitStatus) -> Option<i32> {
