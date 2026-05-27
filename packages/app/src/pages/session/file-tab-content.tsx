@@ -407,38 +407,40 @@ const contents = createMemo(() => {
     // For non-markdown files, show editable textarea
     return (
       <div class="relative overflow-hidden pb-40">
-         <textarea
-           value={source}
-           onInput={(e) => {
-             file.setDraft(path() ?? "", e.currentTarget.value);
-           }}
-             class="flex-1 min-h-[200px] p-4 font-mono text-text-base bg-background-base border-none resize-none focus-visible:outline-none"
-             spellcheck={false}
-             autocomplete="off"
-             autocorrect="off"
-             autocapitalize="off"
-             wrap="off"
-           style={{ "tab-size": 4 }}
-          />
-         
-            <FileSaveBar
-              state={state() ?? { path: path() ?? "", name: "", loaded: true }}
-              onSubmit={async () => {
-                const result = await file.submitDraft(path() ?? "");
-                if (!result.ok) {
-                  showToast({
-                    variant: "error",
-                    title: "保存失败",
-                    description: result.error,
-                  });
-                }
-              }}
-              onRevert={() => {
-                file.revertDraft(path() ?? "");
-              }}
+         <div class="flex h-full flex-col">
+           <textarea
+             value={source}
+             onInput={(e) => {
+               file.setDraft(path() ?? "", e.currentTarget.value);
+             }}
+               class="flex-1 min-h-[200px] p-4 font-mono text-text-base bg-background-base border-none resize-none focus-visible:outline-none"
+               spellcheck={false}
+               autocomplete="off"
+               autocorrect="off"
+               autocapitalize="off"
+               wrap="off"
+             style={{ "tab-size": 4 }}
             />
-      </div>
-    );
+         </div>
+         
+             <FileSaveBar
+               state={state() ?? { path: path() ?? "", name: "", loaded: true }}
+               onSubmit={async () => {
+                 const result = await file.submitDraft(path() ?? "");
+                 if (!result.ok) {
+                   showToast({
+                     variant: "error",
+                     title: "保存失败",
+                     description: result.error,
+                   });
+                 }
+               }}
+               onRevert={() => {
+                 file.revertDraft(path() ?? "");
+               }}
+             />
+       </div>
+     );
   };
 
   return (
