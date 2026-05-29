@@ -169,4 +169,36 @@ describe("write tool encoding integration", () => {
       expect(result.text).toBe("<root>中文</root>")
     }),
   )
+
+  it.instance("allows explicit encoding parameter to override default", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "override.txt")
+
+      yield* Bom.writeFileWithEncoding(afs, filePath, "// 中文注释", {
+        encoding: "utf8",
+      })
+
+      const result = yield* Bom.readFileWithEncoding(afs, filePath)
+      expect(result.encoding).toBe("utf8")
+      expect(result.text).toBe("// 中文注释")
+    }),
+  )
+
+  it.instance("writes .txt file as GBK when explicitly specified", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "forced-gbk.txt")
+
+      yield* Bom.writeFileWithEncoding(afs, filePath, "中文内容", {
+        encoding: "gbk",
+      })
+
+      const result = yield* Bom.readFileWithEncoding(afs, filePath)
+      expect(result.encoding).toBe("gbk")
+      expect(result.text).toBe("中文内容")
+    }),
+  )
 })

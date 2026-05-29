@@ -24,6 +24,9 @@ export const Parameters = Schema.Struct({
   filePath: Schema.String.annotate({
     description: "The absolute path to the file to write (must be absolute, not relative)",
   }),
+  encoding: Schema.optional(Schema.String).annotate({
+    description: "File encoding to use (e.g., 'gbk', 'utf-8'). If not specified, uses default encoding based on file extension or config",
+  }),
 })
 
 export const WriteTool = Tool.define(
@@ -38,7 +41,7 @@ export const WriteTool = Tool.define(
     return {
       description: DESCRIPTION,
       parameters: Parameters,
-      execute: (params: { content: string; filePath: string }, ctx: Tool.Context) =>
+      execute: (params: { content: string; filePath: string; encoding?: string }, ctx: Tool.Context) =>
         Effect.gen(function* () {
           const instance = yield* InstanceState.context
           const filepath = path.isAbsolute(params.filePath)
@@ -56,7 +59,7 @@ export const WriteTool = Tool.define(
               }
           const next = Bom.split(params.content)
           const desiredBom = source.bom || next.bom
-          const desiredEncoding = source.encoding
+          const desiredEncoding = params.encoding ?? source.encoding
           const contentOld = source.text
           const contentNew = next.text
 
