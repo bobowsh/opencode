@@ -17,4 +17,4 @@ tags: [encoding, write-tool, gbk, utf-8]
 单元测试：40 个测试全部通过（write-encoding 24 个 + encoding 16 个），typecheck 通过。
 
 ## 顺手发现（可选，不阻塞）
-- write tool 已有完善的编码检测和保持逻辑，本次只是多一个显式指定入口
+- write tool 的描述文档 (write.txt) 需要同步更新让模型知道可以使用 encoding 参数

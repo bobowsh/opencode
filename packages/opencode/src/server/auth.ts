@@ -17,11 +17,13 @@ export type DecodedCredentials = {
 export class Config extends ConfigService.Service<Config>()("@opencode/ServerAuthConfig", {
   password: EffectConfig.string("OPENCODE_SERVER_PASSWORD").pipe(EffectConfig.option),
   username: EffectConfig.string("OPENCODE_SERVER_USERNAME").pipe(EffectConfig.withDefault("opencode")),
+  disableAuth: EffectConfig.boolean("OPENCODE_SERVER_DISABLE_AUTH").pipe(EffectConfig.withDefault(false)),
 }) {}
 
 export type Info = Context.Service.Shape<typeof Config>
 
 export function required(config: Info) {
+  if (config.disableAuth) return false
   return Option.isSome(config.password) && config.password.value !== ""
 }
 
