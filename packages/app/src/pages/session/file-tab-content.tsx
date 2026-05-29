@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, Match, on, onCleanup, Switch } from "solid-js"
+import { Markdown } from "@opencode-ai/ui/markdown"
 import { createStore } from "solid-js/store"
 import { Dynamic } from "solid-js/web"
 import { makeEventListener } from "@solid-primitives/event-listener"
@@ -12,7 +13,7 @@ import { IconButton } from "@opencode-ai/ui/icon-button"
 import { Tabs } from "@opencode-ai/ui/tabs"
 import { ScrollView } from "@opencode-ai/ui/scroll-view"
 import { showToast } from "@opencode-ai/ui/toast"
-import { selectionFromLines, useFile, type FileSelection, type SelectedLineRange, type FileState, type MarkdownViewMode, type FileWriteResult } from "@/context/file"
+import { selectionFromLines, useFile, type FileSelection, type SelectedLineRange } from "@/context/file"
 import { useComments } from "@/context/comments"
 import { useLanguage } from "@/context/language"
 import { usePrompt } from "@/context/prompt"
@@ -22,7 +23,6 @@ import { createSessionTabs } from "@/pages/session/helpers"
 import { createScrollSync } from "@/pages/session/file-scroll-sync"
 import { FileSaveBar } from "./file-save-bar"
 import { MarkdownModeToggle } from "./markdown-mode-toggle"
-import { Button } from "@opencode-ai/ui/button"
 
 function FileCommentMenu(props: {
   moreLabel: string
@@ -85,17 +85,16 @@ export function FileTabContent(props: { tab: string }) {
     return file.get(p)
   })
   const isMarkdown = createMemo(() => {
-    const p = path();
-    if (!p) return false;
-    return /\.(md|mdx|markdown)$/i.test(p);
-  });
+    const p = path()
+    if (!p) return false
+    return /\.(md|mdx|markdown)$/i.test(p)
+  })
 
-const contents = createMemo(() => {
-  const s = state();
-  if (!s) return "";
-  // Prefer draft when available, otherwise use file content
-  return s.draft ?? s.content?.content ?? "";
-});
+  const contents = createMemo(() => {
+    const s = state()
+    if (!s) return ""
+    return s.draft ?? s.content?.content ?? ""
+  })
   const cacheKey = createMemo(() => sampledChecksum(contents()))
   const selectedLines = createMemo<SelectedLineRange | null>(() => {
     const p = path()
@@ -238,11 +237,10 @@ const contents = createMemo(() => {
   createEffect(() => {
     if (typeof window === "undefined") return
 
-        const onKeyDown = (event: KeyboardEvent) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (activeFileTab() !== props.tab) return
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
       if (event.key.toLowerCase() === "s") {
-        // Ctrl+S 提交草稿
         event.preventDefault()
         event.stopPropagation()
         void file.submitDraft(path() ?? "").then((result) => {
@@ -307,145 +305,104 @@ const contents = createMemo(() => {
   })
 
   const renderFile = (source: string) => {
-    // For markdown files, show preview by default, textarea for source mode
     if (isMarkdown()) {
-      const viewMode = state()?.markdownViewMode ?? "preview";
-      
+      const viewMode = state()?.markdownViewMode ?? "preview"
+
       return (
-        <div class="relative overflow-hidden pb-40">
+        <div class="relative flex h-full flex-col overflow-hidden">
           <div class="flex items-center justify-end space-x-2 p-2">
-             <MarkdownModeToggle 
-               mode={viewMode} 
-               onModeChange={(mode) => {
-                 file.setMarkdownViewMode(path() ?? "", mode);
-               }}
-             />
+            <MarkdownModeToggle
+              mode={viewMode}
+              onModeChange={(mode) => {
+                file.setMarkdownViewMode(path() ?? "", mode)
+              }}
+            />
           </div>
-          
-          <div class="flex h-full flex-col">
+
+          <div class="flex min-h-0 flex-1 flex-col">
             {viewMode === "source" ? (
-           <textarea
-             value={source}
-             onInput={(e) => {
-               file.setDraft(path() ?? "", e.currentTarget.value);
-             }}
-             class="flex-1 min-h-[200px] p-4 font-mono text-text-base bg-background-base border-none resize-none focus-visible:outline-none"
-             spellcheck={false}
-             autocomplete="off"
-             autocorrect="off"
-             autocapitalize="off"
-             wrap="off"
-             style={{ "tab-size": 4 }}
-           />
+              <textarea
+                value={source}
+                onInput={(e) => {
+                  file.setDraft(path() ?? "", e.currentTarget.value)
+                }}
+                class="min-h-0 flex-1 w-full resize-none border-none bg-background-base p-4 font-mono text-text-base focus-visible:outline-none"
+                spellcheck={false}
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                wrap="off"
+                style={{ "tab-size": 4 }}
+              />
             ) : (
-              <div class="flex-1">
-                <Dynamic
-                  component={fileComponent}
-                  mode="text"
-                  file={{
-                    name: path() ?? "",
-                    contents: source,
-                    cacheKey: cacheKey(),
-                  }}
-                  enableLineSelection
-                  enableHoverUtility
-                  selectedLines={activeSelection()}
-                  commentedLines={commentedLines()}
-                  onRendered={() => {
-                    scrollSync.queueRestore()
-                  }}
-                  annotations={commentsUi.annotations()}
-                  renderAnnotation={commentsUi.renderAnnotation}
-                  renderHoverUtility={commentsUi.renderHoverUtility}
-                  onLineSelected={(range: SelectedLineRange | null) => {
-                    commentsUi.onLineSelected(range)
-                  }}
-                  onLineNumberSelectionEnd={commentsUi.onLineNumberSelectionEnd}
-                  onLineSelectionEnd={(range: SelectedLineRange | null) => {
-                    commentsUi.onLineSelectionEnd(range)
-                  }}
-                  search={search}
-                  class="select-text"
-                  media={{
-                    mode: "auto",
-                    path: path(),
-                    current: state()?.content,
-                    onLoad: scrollSync.queueRestore,
-                    onError: (args: { kind: "image" | "audio" | "svg" }) => {
-                      if (args.kind !== "svg") return
-                      showToast({
-                        variant: "error",
-                        title: language.t("toast.file.loadFailed.title"),
-                      })
-                    },
-                  }}
+              <div class="flex-1 w-full overflow-y-auto">
+                <Markdown
+                  text={source}
+                  cacheKey={cacheKey()}
+                  class="w-full p-4"
                 />
               </div>
             )}
           </div>
-          
-           <FileSaveBar
-             state={state() ?? { path: path() ?? "", name: "", loaded: true }}
-             onSubmit={async () => {
-               const result = await file.submitDraft(path() ?? "");
-               if (!result.ok) {
-                 showToast({
-                   variant: "error",
-                   title: "保存失败",
-                   description: result.error,
-                 });
-               }
-             }}
-             onRevert={() => {
-               file.revertDraft(path() ?? "");
-             }}
-           />
+          <FileSaveBar
+            state={state() ?? { path: path() ?? "", name: "", loaded: true }}
+            onSubmit={async () => {
+              const result = await file.submitDraft(path() ?? "")
+              if (!result.ok) {
+                showToast({
+                  variant: "error",
+                  title: "保存失败",
+                  description: result.error,
+                })
+              }
+            }}
+            onRevert={() => {
+              file.revertDraft(path() ?? "")
+            }}
+          />
         </div>
-      );
+      )
     }
-    
-    // For non-markdown files, show editable textarea
+
     return (
-      <div class="relative overflow-hidden pb-40">
-         <div class="flex h-full flex-col">
-           <textarea
-             value={source}
-             onInput={(e) => {
-               file.setDraft(path() ?? "", e.currentTarget.value);
-             }}
-               class="flex-1 min-h-[200px] p-4 font-mono text-text-base bg-background-base border-none resize-none focus-visible:outline-none"
-               spellcheck={false}
-               autocomplete="off"
-               autocorrect="off"
-               autocapitalize="off"
-               wrap="off"
-             style={{ "tab-size": 4 }}
-            />
-         </div>
-         
-             <FileSaveBar
-               state={state() ?? { path: path() ?? "", name: "", loaded: true }}
-               onSubmit={async () => {
-                 const result = await file.submitDraft(path() ?? "");
-                 if (!result.ok) {
-                   showToast({
-                     variant: "error",
-                     title: "保存失败",
-                     description: result.error,
-                   });
-                 }
-               }}
-               onRevert={() => {
-                 file.revertDraft(path() ?? "");
-               }}
-             />
-       </div>
-     );
-  };
+      <div class="relative flex h-full flex-col overflow-hidden">
+        <textarea
+          value={source}
+          onInput={(e) => {
+            file.setDraft(path() ?? "", e.currentTarget.value)
+          }}
+          class="min-h-0 flex-1 w-full resize-none border-none bg-background-base p-4 font-mono text-text-base focus-visible:outline-none"
+          spellcheck={false}
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          wrap="off"
+          style={{ "tab-size": 4 }}
+        />
+
+        <FileSaveBar
+          state={state() ?? { path: path() ?? "", name: "", loaded: true }}
+          onSubmit={async () => {
+            const result = await file.submitDraft(path() ?? "")
+            if (!result.ok) {
+              showToast({
+                variant: "error",
+                title: "保存失败",
+                description: result.error,
+              })
+            }
+          }}
+          onRevert={() => {
+            file.revertDraft(path() ?? "")
+          }}
+        />
+      </div>
+    )
+  }
 
   return (
-    <Tabs.Content value={props.tab} class="mt-3 relative h-full">
-      <ScrollView class="h-full" viewportRef={scrollSync.setViewport} onScroll={scrollSync.handleScroll as any}>
+    <Tabs.Content value={props.tab} class="flex flex-col h-full overflow-hidden contain-strict">
+      <ScrollView class="h-full w-full" viewportRef={scrollSync.setViewport} onScroll={scrollSync.handleScroll as any}>
         <Switch>
           <Match when={state()?.loaded}>{renderFile(contents())}</Match>
           <Match when={state()?.loading}>
