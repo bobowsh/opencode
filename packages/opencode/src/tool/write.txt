@@ -6,3 +6,4 @@ Usage:
 - ALWAYS prefer editing existing files in the codebase. NEVER write new files unless explicitly required.
 - NEVER proactively create documentation files (*.md) or README files. Only create documentation files if explicitly requested by the User.
 - Only use emojis if the user explicitly requests it. Avoid writing emojis to files unless asked.
+- Use the `encoding` parameter to specify file encoding (e.g., 'gbk', 'utf-8'). If not specified, encoding is auto-detected or uses default based on file extension (e.g., .cpp/.h files default to GBK, .txt/.md default to UTF-8). Use 'gbk' for Chinese Windows legacy projects (C++/VS), 'utf-8' for modern cross-platform files.
