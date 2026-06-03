@@ -1,6 +1,7 @@
 import { afterEach, describe, expect } from "bun:test"
 import { Cause, Effect, Exit, Layer, Stream } from "effect"
 import path from "path"
+import iconv from "iconv-lite"
 import { Agent } from "../../src/agent/agent"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { AppFileSystem } from "@opencode-ai/core/filesystem"
@@ -19,7 +20,6 @@ import { disposeAllInstances, provideInstance, TestInstance, tmpdirScoped } from
 import { testEffect } from "../lib/effect"
 import { Reference } from "@/reference/reference"
 import { RepositoryCache } from "@/reference/repository-cache"
-
 const FIXTURES_DIR = path.join(import.meta.dir, "fixtures")
 
 afterEach(async () => {
@@ -623,6 +623,31 @@ describe("tool.read binary detection", () => {
 
       const err = yield* fail(dir, { filePath: path.join(dir, "module.wasm") })
       expect(err.message).toContain("Cannot read binary file")
+    }),
+  )
+})
+describe("tool.read encoding parameter", () => {
+  it.live("reads GBK file correctly when encoding is specified", () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped()
+      const filepath = path.join(dir, "chinese.txt")
+      const gbkBytes = iconv.encode("中文测试", "gbk")
+      yield* put(filepath, gbkBytes)
+
+      const result = yield* exec(dir, { filePath: filepath, encoding: "gbk" })
+      expect(result.output).toContain("中文测试")
+    }),
+  )
+
+  it.live("default encoding (utf-8) cannot decode GBK bytes", () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped()
+      const filepath = path.join(dir, "chinese.txt")
+      const gbkBytes = iconv.encode("中文测试", "gbk")
+      yield* put(filepath, gbkBytes)
+
+      const result = yield* exec(dir, { filePath: filepath })
+      expect(result.output).not.toContain("中文测试")
     }),
   )
 })

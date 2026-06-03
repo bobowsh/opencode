@@ -4,13 +4,13 @@ import * as path from "path"
 import * as Tool from "./tool"
 import { AppFileSystem } from "@opencode-ai/core/filesystem"
 import { LSP } from "@/lsp/lsp"
+import * as Bom from "@/util/bom"
 import DESCRIPTION from "./read.txt"
 import { InstanceState } from "@/effect/instance-state"
 import { assertExternalDirectoryEffect } from "./external-directory"
 import { Instruction } from "../session/instruction"
 import { isPdfAttachment, sniffAttachmentMime } from "@/util/media"
 import { Reference } from "@/reference/reference"
-
 const DEFAULT_READ_LIMIT = 2000
 const MAX_LINE_LENGTH = 2000
 const MAX_LINE_SUFFIX = `... (line truncated to ${MAX_LINE_LENGTH} chars)`
@@ -33,6 +33,9 @@ export const Parameters = Schema.Struct({
   }),
   limit: Schema.optional(NonNegativeInt).annotate({
     description: "The maximum number of lines to read (defaults to 2000)",
+  }),
+  encoding: Schema.optional(Schema.String).annotate({
+    description: "File encoding to use (e.g., 'gbk', 'utf-8'). If not specified, defaults to 'utf-8'",
   }),
 })
 
@@ -105,7 +108,33 @@ export const ReadTool = Tool.define(
       )
     })
 
-    const lines = Effect.fn("ReadTool.lines")(function* (filepath: string, opts: { limit: number; offset: number }) {
+    const lines = Effect.fn("ReadTool.lines")(function* (
+      filepath: string,
+      opts: { limit: number; offset: number; encoding?: string },
+    ) {
+      // 非 utf-8 编码走全量读路径：iconv 不支持流式，整文件读入后切行（无 BOM 头不写 BOM；BOM 头被 strip）
+      const requested = opts.encoding ? Bom.normalizeEncoding(opts.encoding) : "utf-8"
+      if (requested !== "utf-8") {
+        const result = yield* Bom.readFileWithEncoding(fs, filepath)
+        const all = result.text.split("\n")
+        const start = opts.offset - 1
+        const raw: string[] = []
+        let bytes = 0
+        let cut = false
+        for (let i = start; i < all.length; i++) {
+          if (raw.length >= opts.limit) break
+          const line = all[i].length > MAX_LINE_LENGTH ? all[i].substring(0, MAX_LINE_LENGTH) + MAX_LINE_SUFFIX : all[i]
+          const size = Buffer.byteLength(line, "utf-8") + (raw.length > 0 ? 1 : 0)
+          if (bytes + size > MAX_BYTES) {
+            cut = true
+            break
+          }
+          raw.push(line)
+          bytes += size
+        }
+        return { raw, count: all.length, cut, more: start + raw.length < all.length, offset: opts.offset }
+      }
+
       const start = opts.offset - 1
       const raw: string[] = []
       const flags = { bytes: 0, count: 0, cut: false, more: false, done: false }
@@ -292,7 +321,7 @@ export const ReadTool = Tool.define(
         return yield* Effect.fail(new Error(`Cannot read binary file: ${filepath}`))
       }
 
-      const file = yield* lines(filepath, { limit: params.limit ?? DEFAULT_READ_LIMIT, offset: params.offset || 1 })
+      const file = yield* lines(filepath, { limit: params.limit ?? DEFAULT_READ_LIMIT, offset: params.offset || 1, encoding: params.encoding })
       if (file.count < file.offset && !(file.count === 0 && file.offset === 1)) {
         return yield* Effect.fail(
           new Error(`Offset ${file.offset} is out of range for this file (${file.count} lines)`),
