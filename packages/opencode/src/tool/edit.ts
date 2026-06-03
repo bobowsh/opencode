@@ -16,6 +16,8 @@ import { Format } from "../format"
 import { InstanceState } from "@/effect/instance-state"
 import { Snapshot } from "@/snapshot"
 import { assertExternalDirectoryEffect } from "./external-directory"
+import { ConfigEncoding } from "../config/encoding"
+import { Config } from "../config/config"
 import { AppFileSystem } from "@opencode-ai/core/filesystem"
 import * as Bom from "@/util/bom"
 
@@ -62,6 +64,7 @@ export const EditTool = Tool.define(
     const afs = yield* AppFileSystem.Service
     const format = yield* Format.Service
     const bus = yield* Bus.Service
+    const config = yield* Config.Service
 
     return {
       description: DESCRIPTION,
@@ -85,16 +88,17 @@ export const EditTool = Tool.define(
           let diff = ""
           let contentOld = ""
           let contentNew = ""
+          let writeError: Bom.WriteEncodingError | null = null
           yield* lock(filePath).withPermits(1)(
             Effect.gen(function* () {
               if (params.oldString === "") {
                 const existed = yield* afs.existsSafe(filePath)
                 const source = existed
                   ? yield* Bom.readFileWithEncoding(afs, filePath)
-                  : { bom: false, text: "", encoding: "utf8" }
+                  : { bom: false, text: "", encoding: ConfigEncoding.getFileEncoding(filePath, (yield* config.get()).fileEncoding) }
                 const next = Bom.split(params.newString)
                 const desiredBom = source.bom || next.bom
-                const desiredEncoding = source.encoding
+                const desiredEncoding = Bom.normalizeEncoding(source.encoding)
                 contentOld = source.text
                 contentNew = next.text
                 diff = trimDiff(createTwoFilesPatch(filePath, filePath, contentOld, contentNew))
@@ -137,7 +141,7 @@ export const EditTool = Tool.define(
 
               const next = Bom.split(replace(contentOld, old, replacement, params.replaceAll))
               const desiredBom = source.bom || next.bom
-              const desiredEncoding = source.encoding
+              const desiredEncoding = Bom.normalizeEncoding(source.encoding)
               contentNew = next.text
 
               diff = trimDiff(
@@ -181,8 +185,25 @@ export const EditTool = Tool.define(
                   normalizeLineEndings(contentNew),
                 ),
               )
-            }).pipe(Effect.orDie),
+            }).pipe(
+              Effect.catch((e): Effect.Effect<void> => {
+                if (e instanceof Bom.WriteEncodingError) {
+                  writeError = e
+                  return Effect.void
+                }
+                return Effect.die(e)
+              }),
+            ),
           )
+
+          if (writeError) {
+            const err: Bom.WriteEncodingError = writeError
+            return {
+              title: `${path.relative(instance.worktree, filePath)}`,
+              output: `Failed to write file as ${err.encoding}: ${err.message}. Try changing the encoding parameter to 'utf-8' or check the file content.`,
+              metadata: { diagnostics: {}, diff: "", filediff: { file: filePath, patch: "", additions: 0, deletions: 0 } },
+            }
+          }
 
           let additions = 0
           let deletions = 0

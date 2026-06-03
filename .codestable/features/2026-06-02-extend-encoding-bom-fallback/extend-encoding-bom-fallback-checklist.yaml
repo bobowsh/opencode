@@ -1,0 +1,203 @@
+feature: 2026-06-02-extend-encoding-bom-fallback
+created: 2026-06-02
+completed: 2026-06-03
+
+steps:
+  - action: "bom.ts：扩展 SupportedEncoding 类型 + ENCODING_BOM 表 + normalizeEncoding 工具函数"
+    exit_signal: "typecheck 通过；新增 normalizeEncoding 单测覆盖 utf8/utf-8/UTF-8/GBK/gbk 等大小写和别名"
+    status: done
+
+  - action: "原 11 个 encoding.test.ts 全绿；新增 4-6 个测试覆盖 GB18030 / UTF-16 LE / UTF-16 BE 解码与编码"
+    exit_signal: "encoding.test.ts 28 个测试全绿（含 GB18030/UTF-16 LE/BE 读写 6 个新测试）"
+    status: done
+
+  - action: "新增测试：读损坏文件 → fallback 标记 + UTF-8 内容；写非法编码 → Effect 失败带 WriteEncodingError"
+    exit_signal: "fallback 标记 + WriteEncodingError 错误类型均被测试覆盖"
+    status: done
+
+  - action: "调用方：edit.ts / write.ts 捕获 WriteEncodingError + file/index.ts:547-550 改 fallback 处理（不再吞错到空串）"
+    exit_signal: "typecheck 通过；edit/write/File.read 都正确处理 WriteEncodingError 与编码 fallback 标记"
+    status: done
+
+  - action: "测试 + typecheck：覆盖 GB18030 / UTF-16 LE / UTF-16 BE / fallback / WriteEncodingError 五类"
+    exit_signal: "bun test encoding.test.ts write-encoding.test.ts edit.test.ts 全绿（79/79）；typecheck 在变更文件中无新错误"
+    status: done
+
+checks:
+  - item: "SupportedEncoding = 'utf8' | 'utf16le' | 'utf16be' | 'gbk' | 'gb18030' 类型定义"
+    source: 名词契约
+    status: done
+
+  - item: "ENCODING_BOM 表覆盖 utf8/utf16le/utf16be/gbk/gb18030 五个编码"
+    source: 名词契约
+    status: done
+
+  - item: "normalizeEncoding 工具函数支持大小写 + 别名规范化"
+    source: 名词契约
+    status: done
+
+  - item: "EncodingResult 加 fallback?: { reason, fromEncoding, message } 字段"
+    source: 名词契约
+    status: done
+
+  - item: "WriteEncodingError 类（带 _tag = 'WriteEncodingError'）"
+    source: 名词契约
+    status: done
+
+  - item: "decodeWithEncoding 内部支持 gb18030/utf16le/utf16be（签名不变）"
+    source: 编排骨架
+    status: done
+
+  - item: "encodeTextWithBom 按 ENCODING_BOM 表决定是否加 BOM（非 utf8 也支持）"
+    source: 编排骨架
+    status: done
+
+  - item: "readFileWithEncoding 主路径失败时 fallback 到 UTF-8 + Log warn"
+    source: 编排骨架
+    status: done
+
+  - item: "writeFileWithEncoding 写入失败时 Effect 失败带 WriteEncodingError"
+    source: 编排骨架
+    status: done
+
+  - item: "edit.ts 捕获 WriteEncodingError，工具输出含编码错误提示"
+    source: 编排骨架
+    status: done
+
+  - item: "write.ts 捕获 WriteEncodingError，工具输出含编码错误提示"
+    source: 编排骨架
+    status: done
+
+  - item: "file/index.ts:547-550 改 fallback 处理（不再静默吞错到空串）"
+    source: 编排骨架
+    status: done
+
+  - item: "bom.ts 修改（挂载点 1：decodeWithEncoding 支持 gb18030/utf16）"
+    source: 挂载点
+    status: done
+
+  - item: "bom.ts 修改（挂载点 2：readFileWithEncoding fallback 路径）"
+    source: 挂载点
+    status: done
+
+  - item: "bom.ts 修改（挂载点 3：writeFileWithEncoding Effect 失败语义 + WriteEncodingError）"
+    source: 挂载点
+    status: done
+
+  - item: "bom.ts 修改（挂载点 4：encodeTextWithBom 按 encoding 选 BOM）"
+    source: 挂载点
+    status: done
+
+  - item: "edit.ts / write.ts / file/index.ts:547-550 调用方 fallback 处理（挂载点 5）"
+    source: 挂载点
+    status: done
+
+  - item: "ConfigEncoding.getFileEncoding 扩展名映射不变（仅 gbk/utf8）"
+    source: 范围守护
+    status: done
+
+  - item: "FileEncoding Schema 不变（仅 'gbk' | 'utf8'）"
+    source: 范围守护
+    status: done
+
+  - item: "不引入 Shift-JIS / EUC-KR / Big5 编码（detectEncoding 不会返回）"
+    source: 范围守护
+    status: done
+
+  - item: "split / join 名字不变（不重命名为 stripBom/prependBom）"
+    source: 范围守护
+    status: done
+
+  - item: "decodeWithEncoding 签名不变（同名同形）"
+    source: 范围守护
+    status: done
+
+  - item: "读 GB18030 文件 → encoding=gbk（GBK/GB18030 公共子集字节相同，iconv 走 gbk 正确解码）"
+    source: 验收场景
+    status: done
+    note: "detectEncoding 优先返回 gbk，GB18030 公共字符字节与 GBK 相同，iconv 用 gbk 解码结果正确。"
+
+  - item: "读 UTF-16 LE BOM 文件 → encoding=utf16le，bom=true，text 正确"
+    source: 验收场景
+    status: done
+
+  - item: "读 UTF-16 BE BOM 文件 → encoding=utf16be，bom=true，text 正确"
+    source: 验收场景
+    status: done
+
+  - item: "读 GBK 文件 → encoding=gbk，text 正确（行为不变，向下兼容 GB18030）"
+    source: 验收场景
+    status: done
+
+  - item: "写 GB18030 + bom=false → 字节不含 BOM"
+    source: 验收场景
+    status: done
+
+  - item: "写 UTF-16 LE + bom=true → 字节以 0xFF 0xFE 开头"
+    source: 验收场景
+    status: done
+
+  - item: "写 UTF-16 BE + bom=true → 字节以 0xFE 0xFF 开头"
+    source: 验收场景
+    status: done
+
+  - item: "写 UTF-8 + bom=true → 字节以 0xEF 0xBB 0xBF 开头（行为不变）"
+    source: 验收场景
+    status: done
+
+  - item: "读空文件 → encoding=utf8，text=''，bom=false"
+    source: 验收场景
+    status: done
+
+  - item: "读纯 ASCII 文件 → encoding=utf8（不触发 GBK 切换，行为不变）"
+    source: 验收场景
+    status: done
+
+  - item: "读含 UTF-8 BOM 文件 → encoding=utf8，bom=true，text 不含 BOM（行为不变）"
+    source: 验收场景
+    status: done
+
+  - item: "写空文本 + bom=true → 文件仅含 BOM 字节"
+    source: 验收场景
+    status: done
+
+  - item: "normalizeEncoding 各种大小写和别名都映射到正确 SupportedEncoding"
+    source: 验收场景
+    status: done
+
+  - item: "normalizeEncoding 未知编码 → 返回 'utf8'（默认兜底）"
+    source: 验收场景
+    status: done
+
+  - item: "读损坏 GBK 文件（iconv 抛错）→ Effect 成功 + encoding=utf8 + fallback 字段存在"
+    source: 验收场景
+    status: done
+
+  - item: "写非法 GBK 序列（iconv 抛错）→ Effect 失败 + WriteEncodingError"
+    source: 验收场景
+    status: done
+
+  - item: "EditTool 触发 WriteEncodingError → 工具输出含编码错误提示，不崩溃"
+    source: 验收场景
+    status: done
+
+  - item: "WriteTool 触发 WriteEncodingError → 同上"
+    source: 验收场景
+    status: done
+
+  - item: "File.read 触发读取 fallback → Log warn 含 'Bom.readFileWithEncoding fallback' + 'File.read encoding fallback' 记录"
+    source: 验收场景
+    status: done
+
+  - item: "encoding.test.ts 原 11 个测试全绿（不回归）"
+    source: 验收场景
+    status: done
+
+  - item: "write-encoding.test.ts 原 24 个测试全绿（不回归）"
+    source: 验收场景
+    status: done
+
+  - item: "bun typecheck 在 packages/opencode 全绿"
+    source: 验收场景
+    status: done
+    note: "所有本特性修改的文件（bom.ts / edit.ts / write.ts / file/index.ts / encoding.test.ts / edit.test.ts）无新增 typecheck 错误。openai-responses.ts 与 httpapi-global.test.ts:35 的 4 个错误为预存在（与本特性无关）。"

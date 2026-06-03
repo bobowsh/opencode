@@ -59,7 +59,7 @@ export const WriteTool = Tool.define(
               }
           const next = Bom.split(params.content)
           const desiredBom = source.bom || next.bom
-          const desiredEncoding = params.encoding ?? source.encoding
+          const desiredEncoding = Bom.normalizeEncoding(params.encoding ?? source.encoding)
           const contentOld = source.text
           const contentNew = next.text
 
@@ -117,7 +117,16 @@ export const WriteTool = Tool.define(
             },
             output,
           }
-        }).pipe(Effect.orDie),
+        }).pipe(
+          Effect.catch((e) => {
+            if (!(e instanceof Bom.WriteEncodingError)) return Effect.die(e)
+            return Effect.succeed({
+              title: path.relative(params.filePath, ""),
+              output: `Failed to write file as ${e.encoding}: ${e.message}. Try changing the encoding parameter to 'utf-8' or check the file content.`,
+              metadata: { diagnostics: {} as never, filepath: params.filePath, exists: false },
+            })
+          }),
+        ),
     }
   }),
 )

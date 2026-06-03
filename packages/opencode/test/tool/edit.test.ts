@@ -9,6 +9,7 @@ import { AppFileSystem } from "@opencode-ai/core/filesystem"
 import { Format } from "../../src/format"
 import { Agent } from "../../src/agent/agent"
 import { Bus } from "../../src/bus"
+import { Config } from "../../src/config/config"
 import { Truncate } from "@/tool/truncate"
 import { SessionID, MessageID } from "../../src/session/schema"
 import * as Tool from "../../src/tool/tool"
@@ -37,6 +38,7 @@ const layer = Layer.mergeAll(
   Bus.layer,
   Truncate.defaultLayer,
   Agent.defaultLayer,
+  Config.defaultLayer,
 )
 
 const it = testEffect(layer)

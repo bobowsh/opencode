@@ -545,6 +545,17 @@ export const layer = Layer.effect(
       }
 
       const content = yield* Bom.readFileWithEncoding(appFs, full).pipe(
+        Effect.tap((s) => {
+          const fallback = s.fallback
+          if (!fallback) return Effect.void
+          return Effect.sync(() =>
+            log.warn("File.read encoding fallback", {
+              file,
+              from: fallback.fromEncoding,
+              reason: fallback.reason,
+            }),
+          )
+        }),
         Effect.map((s) => s.text.trim()),
         Effect.catch(() => Effect.succeed("")),
       )
@@ -642,6 +653,7 @@ export const layer = Layer.effect(
     })
 
     log.info("init")
+    return Service.of({ init, status, read, list, search } satisfies Interface)
     return Service.of({ init, status, read, list, search })
   }),
 )

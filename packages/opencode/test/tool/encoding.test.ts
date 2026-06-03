@@ -34,6 +34,188 @@ describe("Bom.detectEncoding", () => {
   })
 })
 
+describe("Bom.normalizeEncoding", () => {
+  test("normalizes utf8 aliases", () => {
+    expect(Bom.normalizeEncoding("utf8")).toBe("utf8")
+    expect(Bom.normalizeEncoding("utf-8")).toBe("utf8")
+    expect(Bom.normalizeEncoding("UTF-8")).toBe("utf8")
+    expect(Bom.normalizeEncoding("UTF8")).toBe("utf8")
+  })
+  test("normalizes utf16le and utf16be", () => {
+    expect(Bom.normalizeEncoding("utf16le")).toBe("utf16le")
+    expect(Bom.normalizeEncoding("UTF-16LE")).toBe("utf16le")
+    expect(Bom.normalizeEncoding("utf16be")).toBe("utf16be")
+    expect(Bom.normalizeEncoding("UTF-16BE")).toBe("utf16be")
+  })
+  test("normalizes gbk and gb18030 case-insensitively", () => {
+    expect(Bom.normalizeEncoding("gbk")).toBe("gbk")
+    expect(Bom.normalizeEncoding("GBK")).toBe("gbk")
+    expect(Bom.normalizeEncoding("gb18030")).toBe("gb18030")
+    expect(Bom.normalizeEncoding("GB18030")).toBe("gb18030")
+  })
+  test("unknown encoding falls back to utf8", () => {
+    expect(Bom.normalizeEncoding("shift-jis")).toBe("utf8")
+    expect(Bom.normalizeEncoding("unknown-encoding")).toBe("utf8")
+  })
+})
+
+describe("Bom.readFileWithEncoding - GB18030 + UTF-16", () => {
+  it.instance("decodes GB18030 file (bytes identical to GBK, label is gbk)", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "test-gb18030.txt")
+
+      const raw = iconv.encode("中文GB18030", "gb18030")
+      yield* Effect.promise(() => fsp.writeFile(filePath, raw))
+
+      const result = yield* Bom.readFileWithEncoding(afs, filePath)
+      // GB18030 字节与 GBK 在公共字符上完全相同，detectEncoding 优先返回 gbk（行为不变）
+      expect(result.encoding).toBe("gbk")
+      expect(result.text).toBe("中文GB18030")
+    }),
+  )
+
+  it.instance("decodes UTF-16 LE file with manual BOM prefix", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "test-utf16le.txt")
+
+      // iconv.encode utf16le 默认不写 BOM；手动加 0xFF 0xFE 前缀
+      const bom = new Uint8Array([0xff, 0xfe])
+      const body = iconv.encode("中文UTF16LE", "utf16le")
+      const raw = Buffer.concat([bom, Buffer.from(body)])
+      yield* Effect.promise(() => fsp.writeFile(filePath, raw))
+
+      const result = yield* Bom.readFileWithEncoding(afs, filePath)
+      expect(result.encoding).toBe("utf16le")
+      // BOM 剥离由 iconv.decode stripBOM: true 处理（text 已剥离）
+      expect(result.text).toBe("中文UTF16LE")
+      expect(result.text.charCodeAt(0)).not.toBe(0xfeff)
+    }),
+  )
+
+  it.instance("decodes UTF-16 BE file with manual BOM prefix", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "test-utf16be.txt")
+
+      const bom = new Uint8Array([0xfe, 0xff])
+      const body = iconv.encode("中文UTF16BE", "utf16be")
+      const raw = Buffer.concat([bom, Buffer.from(body)])
+      yield* Effect.promise(() => fsp.writeFile(filePath, raw))
+
+      const result = yield* Bom.readFileWithEncoding(afs, filePath)
+      expect(result.encoding).toBe("utf16be")
+      // BOM 剥离由 iconv.decode stripBOM: true 处理（text 已剥离）
+      expect(result.text).toBe("中文UTF16BE")
+      expect(result.text.charCodeAt(0)).not.toBe(0xfeff)
+    }),
+  )
+})
+
+describe("Bom.writeFileWithEncoding - GB18030 + UTF-16 BOM", () => {
+  it.instance("writes GB18030 file without BOM (standard)", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "write-gb18030.txt")
+
+      yield* Bom.writeFileWithEncoding(afs, filePath, "中文GB18030写入", { encoding: "gb18030" })
+
+      const raw = yield* Effect.promise(() => fsp.readFile(filePath))
+      // GB18030 头两字节不应是 BOM 头（无 BOM）
+      expect(raw[0]).not.toBe(0x84)
+      const decoded = iconv.decode(raw, "gb18030")
+      expect(decoded).toBe("中文GB18030写入")
+    }),
+  )
+
+  it.instance("writes UTF-16 LE file with BOM", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "write-utf16le-bom.txt")
+
+      yield* Bom.writeFileWithEncoding(afs, filePath, "中文UTF16LE写入", { encoding: "utf16le", bom: true })
+
+      const raw = yield* Effect.promise(() => fsp.readFile(filePath))
+      expect(raw[0]).toBe(0xff)
+      expect(raw[1]).toBe(0xfe)
+      const decoded = iconv.decode(raw, "utf16le")
+      expect(decoded).toBe("中文UTF16LE写入")
+    }),
+  )
+
+  it.instance("writes UTF-16 BE file with BOM", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "write-utf16be-bom.txt")
+
+      yield* Bom.writeFileWithEncoding(afs, filePath, "中文UTF16BE写入", { encoding: "utf16be", bom: true })
+
+      const raw = yield* Effect.promise(() => fsp.readFile(filePath))
+      expect(raw[0]).toBe(0xfe)
+      expect(raw[1]).toBe(0xff)
+      const decoded = iconv.decode(raw, "utf16be")
+      expect(decoded).toBe("中文UTF16BE写入")
+    }),
+  )
+})
+
+describe("Bom.readFileWithEncoding - fallback to UTF-8", () => {
+  it.instance("falls back to UTF-8 when iconv decode fails on corrupted GBK-like bytes", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "corrupted-gbk.bin")
+
+      // 构造不合法 GBK 序列：所有高位字节但不在 GBK 字符集内
+      // GBK 第一字节范围 0x81-0xFE，第二字节范围 0x40-0xFE（排除 0x7F）
+      // 用 0x81 0x40 后跟不合法序列使 iconv 拋错
+      const corrupted = new Uint8Array([0x81, 0x40, 0xFF, 0xFE, 0xFD, 0xFC])
+      yield* Effect.promise(() => fsp.writeFile(filePath, corrupted))
+
+      const result = yield* Bom.readFileWithEncoding(afs, filePath)
+      expect(result.encoding).toBe("utf8")
+      expect(result.fallback).toBeDefined()
+      expect(result.fallback?.reason).toBe("decode-failed")
+      expect(result.fallback?.fromEncoding).toBe("gbk")
+      expect(typeof result.fallback?.message).toBe("string")
+    }),
+  )
+})
+
+describe("Bom.writeFileWithEncoding - WriteEncodingError", () => {
+  it.instance("fails with WriteEncodingError when iconv cannot encode the text", () =>
+    Effect.gen(function* () {
+      const afs = yield* AppFileSystem.Service
+      const dir = yield* TestInstance
+      const filePath = path.join(dir.directory, "invalid-gbk.txt")
+
+      // "🎉" emoji 不在 GBK 字符集内，iconv.encode 会拋错
+      let caughtError: unknown = null
+      yield* Bom.writeFileWithEncoding(afs, filePath, "中文🎉GBK", {
+        encoding: "gbk",
+      }).pipe(
+        Effect.catch((e) => {
+          caughtError = e
+          return Effect.void
+        }),
+      )
+
+      expect(caughtError).toBeInstanceOf(Bom.WriteEncodingError)
+      if (caughtError instanceof Bom.WriteEncodingError) {
+        expect(caughtError.encoding).toBe("gbk")
+        expect(caughtError.message).toContain("gbk")
+      }
+    }),
+  )
+})
+
 describe("Bom.readFileWithEncoding", () => {
   it.instance("detects GBK encoding on read", () =>
     Effect.gen(function* () {
@@ -162,7 +344,7 @@ describe("edit + encoding preservation", () => {
 
       yield* Bom.writeFileWithEncoding(afs, filePath, "第一行", { encoding: "gbk" })
 
-      let encoding = "gbk"
+      let encoding: Bom.SupportedEncoding = "gbk"
       let bom = false
 
       const r1 = yield* Bom.readFileWithEncoding(afs, filePath)
