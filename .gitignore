@@ -37,4 +37,7 @@ opencode-*.exe
 
 # Python bytecode cache
 **/__pycache__/
+# Per-developer npm config (registry mirrors etc.) - keep local
+/.npmrc
+
 
