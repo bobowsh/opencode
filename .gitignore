@@ -31,3 +31,10 @@ logs/
 *.bun-build
 tsconfig.tsbuildinfo
 NUL
+# Build binaries (Windows dev/full builds left in repo root)
+OpenCode-*.exe
+opencode-*.exe
+
+# Python bytecode cache
+**/__pycache__/
+
