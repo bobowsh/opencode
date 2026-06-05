@@ -639,7 +639,7 @@ describe("tool.read encoding parameter", () => {
     }),
   )
 
-  it.live("default encoding (utf-8) cannot decode GBK bytes", () =>
+  it.live("default encoding auto-detects GBK", () =>
     Effect.gen(function* () {
       const dir = yield* tmpdirScoped()
       const filepath = path.join(dir, "chinese.txt")
@@ -647,7 +647,48 @@ describe("tool.read encoding parameter", () => {
       yield* put(filepath, gbkBytes)
 
       const result = yield* exec(dir, { filePath: filepath })
-      expect(result.output).not.toContain("中文测试")
+      expect(result.output).toContain("中文测试")
+    }),
+  )
+
+  it.live("auto-detects GBK encoding when encoding is 'auto'", () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped()
+      const filepath = path.join(dir, "chinese.txt")
+      const gbkBytes = iconv.encode("中文测试", "gbk")
+      yield* put(filepath, gbkBytes)
+
+      const result = yield* exec(dir, { filePath: filepath, encoding: "auto" })
+      expect(result.output).toContain("中文测试")
+    }),
+  )
+
+  it.live("auto-detects UTF-8 encoding when encoding is 'auto'", () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped()
+      const filepath = path.join(dir, "plain.txt")
+      const utf8BOM = new Uint8Array([0xef, 0xbb, 0xbf, 0x68, 0x65, 0x6c, 0x6c, 0x6f])
+      yield* put(filepath, Buffer.from(utf8BOM))
+
+      const result = yield* exec(dir, { filePath: filepath, encoding: "auto" })
+      expect(result.output).toContain("hello")
+      // BOM should be stripped via full-read path (iconv's stripBOM); first line should not start with \ufeff
+      expect(result.output).not.toContain("\ufeff")
+    }),
+  )
+
+  it.live("default encoding streams plain UTF-8 file (no BOM) and respects 50KB cap", () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped()
+      const filepath = path.join(dir, "large.txt")
+      // 100KB of utf-8 text (well above 50KB cap)
+      const line = "a".repeat(100) + "\n"
+      const body = line.repeat(1024) // ~101KB
+      yield* put(filepath, Buffer.from(body, "utf-8"))
+
+      const result = yield* exec(dir, { filePath: filepath })
+      // 50KB cap is hit: output should be truncated
+      expect(result.metadata.truncated).toBe(true)
     }),
   )
 })

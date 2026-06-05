@@ -276,7 +276,7 @@ exports[`tool parameters JSON Schema (wire shape) read 1`] = `
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "encoding": {
-      "description": "File encoding to use (e.g., 'gbk', 'utf-8'). If not specified, defaults to 'utf-8'",
+      "description": "File encoding (e.g., 'gbk', 'utf-8', or 'auto'). If not specified, auto-detects from BOM/heuristics. Pass 'utf-8' explicitly to skip detection and use the streaming fast path",
       "type": "string",
     },
     "filePath": {

@@ -35,7 +35,7 @@ export const Parameters = Schema.Struct({
     description: "The maximum number of lines to read (defaults to 2000)",
   }),
   encoding: Schema.optional(Schema.String).annotate({
-    description: "File encoding to use (e.g., 'gbk', 'utf-8'). If not specified, defaults to 'utf-8'",
+    description: "File encoding (e.g., 'gbk', 'utf-8', or 'auto'). If not specified, auto-detects from BOM/heuristics. Pass 'utf-8' explicitly to skip detection and use the streaming fast path",
   }),
 })
 
@@ -110,73 +110,85 @@ export const ReadTool = Tool.define(
 
     const lines = Effect.fn("ReadTool.lines")(function* (
       filepath: string,
-      opts: { limit: number; offset: number; encoding?: string },
+      opts: { limit: number; offset: number; encoding?: string; sample?: Uint8Array },
     ) {
-      // 非 utf-8 编码走全量读路径：iconv 不支持流式，整文件读入后切行（无 BOM 头不写 BOM；BOM 头被 strip）
-      const requested = opts.encoding ? Bom.normalizeEncoding(opts.encoding) : "utf-8"
-      if (requested !== "utf-8") {
-        const result = yield* Bom.readFileWithEncoding(fs, filepath)
-        const all = result.text.split("\n")
+      // 路径选择：
+      // - 显式 utf-8：强制走 50KB 流式快路径（保留字节上限）
+      // - 显式其它编码：全量 + iconv
+      // - 不传 / "auto"：sample 检测
+      //   - sample 是"无 BOM 的纯 utf-8" → 走 50KB 流式快路径（保留字节上限）
+      //   - 其它（BOM / 非法 utf-8）→ 全量 + iconv
+      const explicit = opts.encoding
+      const lower = explicit?.toLowerCase()
+      const isAuto = explicit === undefined || lower === "auto"
+      const isExplicitUtf8 = !isAuto && explicit !== undefined && Bom.normalizeEncoding(explicit) === "utf8"
+      const useStreaming =
+        isExplicitUtf8 ||
+        (isAuto && opts.sample !== undefined && Bom.looksLikeUtf8(opts.sample))
+      if (useStreaming) {
         const start = opts.offset - 1
         const raw: string[] = []
-        let bytes = 0
-        let cut = false
-        for (let i = start; i < all.length; i++) {
-          if (raw.length >= opts.limit) break
-          const line = all[i].length > MAX_LINE_LENGTH ? all[i].substring(0, MAX_LINE_LENGTH) + MAX_LINE_SUFFIX : all[i]
-          const size = Buffer.byteLength(line, "utf-8") + (raw.length > 0 ? 1 : 0)
-          if (bytes + size > MAX_BYTES) {
-            cut = true
-            break
-          }
-          raw.push(line)
-          bytes += size
-        }
-        return { raw, count: all.length, cut, more: start + raw.length < all.length, offset: opts.offset }
+        const flags = { bytes: 0, count: 0, cut: false, more: false, done: false }
+
+        // Note: prefer manual TextDecoder over Stream.decodeText — when the source stream
+        // ends without flushing, decodeText drops the final unterminated line. We also
+        // avoid Stream.runForEachWhile (it currently swallows the final unterminated
+        // line of the upstream splitLines pipeline) and use a tagged error to stop the
+        // upstream file stream as soon as the byte cap is reached.
+        const decoder = new TextDecoder("utf-8")
+        yield* fs.stream(filepath).pipe(
+          Stream.map((bytes) => decoder.decode(bytes, { stream: true })),
+          Stream.splitLines,
+          Stream.runForEach((text) =>
+            Effect.gen(function* () {
+              if (flags.done) return yield* new ReadStop()
+              flags.count += 1
+              if (flags.count <= start) return
+
+              if (raw.length >= opts.limit) {
+                flags.more = true
+                return
+              }
+
+              const line = text.length > MAX_LINE_LENGTH ? text.substring(0, MAX_LINE_LENGTH) + MAX_LINE_SUFFIX : text
+              const size = Buffer.byteLength(line, "utf-8") + (raw.length > 0 ? 1 : 0)
+              if (flags.bytes + size <= MAX_BYTES) {
+                raw.push(line)
+                flags.bytes += size
+                return
+              }
+
+              flags.cut = true
+              flags.more = true
+              flags.done = true
+              return yield* new ReadStop()
+            }),
+          ),
+          Effect.catchTag("ReadStop", () => Effect.void),
+        )
+
+        return { raw, count: flags.count, cut: flags.cut, more: flags.more, offset: opts.offset }
       }
 
+      const result = yield* Bom.readFileWithEncoding(fs, filepath)
+      if (result.text === "") return { raw: [], count: 0, cut: false, more: false, offset: opts.offset }
+      const all = result.text.split("\n")
       const start = opts.offset - 1
       const raw: string[] = []
-      const flags = { bytes: 0, count: 0, cut: false, more: false, done: false }
-
-      // Note: prefer manual TextDecoder over Stream.decodeText — when the source stream
-      // ends without flushing, decodeText drops the final unterminated line. We also
-      // avoid Stream.runForEachWhile (it currently swallows the final unterminated
-      // line of the upstream splitLines pipeline) and use a tagged error to stop the
-      // upstream file stream as soon as the byte cap is reached.
-      const decoder = new TextDecoder("utf-8")
-      yield* fs.stream(filepath).pipe(
-        Stream.map((bytes) => decoder.decode(bytes, { stream: true })),
-        Stream.splitLines,
-        Stream.runForEach((text) =>
-          Effect.gen(function* () {
-            if (flags.done) return yield* new ReadStop()
-            flags.count += 1
-            if (flags.count <= start) return
-
-            if (raw.length >= opts.limit) {
-              flags.more = true
-              return
-            }
-
-            const line = text.length > MAX_LINE_LENGTH ? text.substring(0, MAX_LINE_LENGTH) + MAX_LINE_SUFFIX : text
-            const size = Buffer.byteLength(line, "utf-8") + (raw.length > 0 ? 1 : 0)
-            if (flags.bytes + size <= MAX_BYTES) {
-              raw.push(line)
-              flags.bytes += size
-              return
-            }
-
-            flags.cut = true
-            flags.more = true
-            flags.done = true
-            return yield* new ReadStop()
-          }),
-        ),
-        Effect.catchTag("ReadStop", () => Effect.void),
-      )
-
-      return { raw, count: flags.count, cut: flags.cut, more: flags.more, offset: opts.offset }
+      let bytes = 0
+      let cut = false
+      for (let i = start; i < all.length; i++) {
+        if (raw.length >= opts.limit) break
+        const line = all[i].length > MAX_LINE_LENGTH ? all[i].substring(0, MAX_LINE_LENGTH) + MAX_LINE_SUFFIX : all[i]
+        const size = Buffer.byteLength(line, "utf-8") + (raw.length > 0 ? 1 : 0)
+        if (bytes + size > MAX_BYTES) {
+          cut = true
+          break
+        }
+        raw.push(line)
+        bytes += size
+      }
+      return { raw, count: all.length, cut, more: start + raw.length < all.length, offset: opts.offset }
     })
 
     const isBinaryFile = (filepath: string, bytes: Uint8Array) => {
@@ -321,7 +333,7 @@ export const ReadTool = Tool.define(
         return yield* Effect.fail(new Error(`Cannot read binary file: ${filepath}`))
       }
 
-      const file = yield* lines(filepath, { limit: params.limit ?? DEFAULT_READ_LIMIT, offset: params.offset || 1, encoding: params.encoding })
+      const file = yield* lines(filepath, { limit: params.limit ?? DEFAULT_READ_LIMIT, offset: params.offset || 1, encoding: params.encoding, sample })
       if (file.count < file.offset && !(file.count === 0 && file.offset === 1)) {
         return yield* Effect.fail(
           new Error(`Offset ${file.offset} is out of range for this file (${file.count} lines)`),

@@ -81,6 +81,11 @@ function isValidUtf8(buffer: Uint8Array): boolean {
   }
 }
 
+/** 快速判断一段字节是否可视为"无 BOM 的纯 UTF-8"。read 工具用来决定走 50KB 流式快路径还是全量 + iconv */
+export function looksLikeUtf8(buffer: Uint8Array): boolean {
+  return detectBom(buffer) === null && isValidUtf8(buffer)
+}
+
 /** 检测文件编码：先检查 BOM，再尝试 UTF-8 严格解码，最后尝试 GBK */
 export function detectEncoding(buffer: Uint8Array): SupportedEncoding {
   const bom = detectBom(buffer)

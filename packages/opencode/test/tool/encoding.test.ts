@@ -59,6 +59,32 @@ describe("Bom.normalizeEncoding", () => {
   })
 })
 
+describe("Bom.looksLikeUtf8", () => {
+  test("returns true for plain UTF-8 text (no BOM)", () => {
+    const buffer = new TextEncoder().encode("Hello, 世界\nLine 2")
+    expect(Bom.looksLikeUtf8(buffer)).toBe(true)
+  })
+
+  test("returns true for empty buffer (vacuously valid UTF-8)", () => {
+    expect(Bom.looksLikeUtf8(new Uint8Array())).toBe(true)
+  })
+
+  test("returns false for UTF-8 BOM (BOM requires full-read path to strip)", () => {
+    const buffer = new Uint8Array([0xef, 0xbb, 0xbf, 0x61, 0x62, 0x63])
+    expect(Bom.looksLikeUtf8(buffer)).toBe(false)
+  })
+
+  test("returns false for UTF-16 LE BOM", () => {
+    const buffer = new Uint8Array([0xff, 0xfe, 0x61, 0x00])
+    expect(Bom.looksLikeUtf8(buffer)).toBe(false)
+  })
+
+  test("returns false for GBK bytes (invalid as strict UTF-8)", () => {
+    const buffer = gbkEncode("中文测试")
+    expect(Bom.looksLikeUtf8(buffer)).toBe(false)
+  })
+})
+
 describe("Bom.readFileWithEncoding - GB18030 + UTF-16", () => {
   it.instance("decodes GB18030 file (bytes identical to GBK, label is gbk)", () =>
     Effect.gen(function* () {
