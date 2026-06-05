@@ -240,6 +240,23 @@ export function SessionHeader() {
     reviewKeybind: command.keybind("review.toggle"),
     reviewOpened: view().reviewPanel.opened(),
     onReviewToggle: () => view().reviewPanel.toggle(),
+    termVisible: term(),
+    termLabel: language.t("command.terminal.toggle"),
+    termKeybind: command.keybind("terminal.toggle"),
+    termOpened: view().terminal.opened(),
+    onTermToggle: () => {
+      const next = !view().terminal.opened()
+      view().terminal.toggle()
+      if (!next) return
+      const id = terminal.active()
+      if (!id) return
+      focusTerminalById(id)
+    },
+    treeVisible: tree(),
+    treeLabel: language.t("command.fileTree.toggle"),
+    treeKeybind: command.keybind("fileTree.toggle"),
+    treeOpened: layout.fileTree.opened(),
+    onTreeToggle: () => layout.fileTree.toggle(),
   }))
 
   const selectApp = (app: OpenApp) => {
@@ -526,6 +543,16 @@ type SessionHeaderV2ActionsState = {
   reviewKeybind: string
   reviewOpened: boolean
   onReviewToggle: () => void
+  termVisible: boolean
+  termLabel: string
+  termKeybind: string
+  termOpened: boolean
+  onTermToggle: () => void
+  treeVisible: boolean
+  treeLabel: string
+  treeKeybind: string
+  treeOpened: boolean
+  onTreeToggle: () => void
 }
 
 function SessionHeaderV2Actions(props: { state: SessionHeaderV2ActionsState }) {
@@ -535,6 +562,22 @@ function SessionHeaderV2Actions(props: { state: SessionHeaderV2ActionsState }) {
         <Tooltip placement="bottom" value={props.state.statusLabel}>
           <StatusPopoverV2 />
         </Tooltip>
+      </Show>
+      <Show when={props.state.termVisible}>
+        <TooltipKeybind title={props.state.termLabel} keybind={props.state.termKeybind}>
+          <IconButtonV2
+            type="button"
+            variant="ghost-muted"
+            size="large"
+            class="!w-9 shrink-0"
+            state={props.state.termOpened ? "pressed" : undefined}
+            onClick={props.state.onTermToggle}
+            aria-label={props.state.termLabel}
+            aria-expanded={props.state.termOpened}
+            aria-controls="terminal-panel"
+            icon={<IconV2 name="terminal" />}
+          />
+        </TooltipKeybind>
       </Show>
       <TooltipKeybind title={props.state.reviewLabel} keybind={props.state.reviewKeybind}>
         <IconButtonV2
@@ -550,6 +593,22 @@ function SessionHeaderV2Actions(props: { state: SessionHeaderV2ActionsState }) {
           icon={<IconV2 name="sidebar-right" />}
         />
       </TooltipKeybind>
+      <Show when={props.state.treeVisible}>
+        <TooltipKeybind title={props.state.treeLabel} keybind={props.state.treeKeybind}>
+          <IconButtonV2
+            type="button"
+            variant="ghost-muted"
+            size="large"
+            class="!w-9 shrink-0"
+            state={props.state.treeOpened ? "pressed" : undefined}
+            onClick={props.state.onTreeToggle}
+            aria-label={props.state.treeLabel}
+            aria-expanded={props.state.treeOpened}
+            aria-controls="file-tree-panel"
+            icon={<IconV2 name="file-tree" />}
+          />
+        </TooltipKeybind>
+      </Show>
     </div>
   )
 }

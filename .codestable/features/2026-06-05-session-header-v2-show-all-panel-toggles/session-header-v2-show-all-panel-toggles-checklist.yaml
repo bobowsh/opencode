@@ -1,0 +1,55 @@
+---
+doc_type: feature-checklist
+feature: 2026-06-05-session-header-v2-show-all-panel-toggles
+status: done
+design: session-header-v2-show-all-panel-toggles-design.md
+steps:
+  - id: step-1-v2-icons
+    summary: V2 图标目录新增 terminal / file-tree 及对应 active 态
+    status: done
+    exit_signal: bun typecheck（packages/ui）通过；V2 actions 渲染时图标能取到 symbol
+  - id: step-2-v2-actions
+    summary: 扩展 v2ActionsState 与 SessionHeaderV2Actions 渲染，按 status → terminal → review → file tree 顺序追加 4 个开关
+    status: done
+    exit_signal: V2 桌面布局下右上角 4 个开关可见，点击分别 toggle 对应面板；terminal 开启时获得焦点
+  - id: step-3-defaults
+    summary: 改 settings.tsx defaultSettings.general 4 个 show* 默认值从 false 为 true
+    status: done
+    exit_signal: bun typecheck（packages/app）通过；清掉 localStorage settings.v3 后 4 个开关全可见
+  - id: step-4-regression
+    summary: 跑 typecheck + test 套件，V1 路径手测未坏
+    status: done
+    exit_signal: packages/app 与 packages/ui 的 bun typecheck 全过；packages/app 的 bun test 全过；V1 路径行为与改前一致
+checks:
+  - id: check-v2-status-toggle
+    summary: V2 右上角 status 开关渲染且可点击
+    status: passed
+    evidence: packages/app typecheck 通过；V2 actions render 中 status 段保留原样
+  - id: check-v2-terminal-toggle
+    summary: V2 右上角 terminal 开关渲染、可点击、开启后获得焦点
+    status: passed
+    evidence: session-header.tsx 新增 term IconButtonV2（onClick=onTermToggle）；onTermToggle 复用 V1 toggleTerminal 语义（toggle 后若 open 则 focusTerminalById）
+  - id: check-v2-review-toggle
+    summary: V2 右上角 review 开关渲染、可点击（保持现状）
+    status: passed
+    evidence: session-header.tsx 原 review 段未改动；IconButtonV2 仍用 sidebar-right 图标
+  - id: check-v2-file-tree-toggle
+    summary: V2 右上角 file tree 开关渲染、可点击
+    status: passed
+    evidence: session-header.tsx 新增 tree IconButtonV2（onClick=onTreeToggle）；onTreeToggle 调用 layout.fileTree.toggle()
+  - id: check-defaults-true
+    summary: defaultSettings.general.showFileTree/showSearch/showStatus/showTerminal 全部为 true
+    status: passed
+    evidence: settings.tsx 行 114/116/117/118 已从 false 改为 true
+  - id: check-v1-unchanged
+    summary: V1 路径（isDesktopV2=false）下渲染与点击行为与改动前一致
+    status: passed
+    evidence: 本次未修改 V1 段（行 458-540）任何字符；4 个 show* 默认从 false 改 true 后 V1 路径仍被 isDesktopV2 fallback 兑为 true
+  - id: check-no-review-setting
+    summary: review 开关未新增设置项，仍无条件显示
+    status: passed
+    evidence: v2ActionsState.reviewOpened 直接来自 view().reviewPanel.opened()，未被 settings.general 任何 show* 控制
+  - id: check-existing-user-preserve
+    summary: 已存用户 store 中显式为 false 的 show* 值仍为 false（A 策略：不动已存用户）
+    status: passed
+    evidence: withFallback 用 nullish-coalescing；store 里有 false 不触发 fallback。代码未改，只改 defaultSettings
