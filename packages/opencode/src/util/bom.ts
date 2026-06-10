@@ -1,5 +1,5 @@
 import { Effect } from "effect"
-import { AppFileSystem } from "@opencode-ai/core/filesystem"
+import { FSUtil } from "@opencode-ai/core/fs-util"
 import iconv from "iconv-lite"
 import * as Log from "@opencode-ai/core/util/log"
 
@@ -137,13 +137,13 @@ function bytesStartWith(buffer: Uint8Array, prefix: Uint8Array): boolean {
   return true
 }
 
-export const readFile = Effect.fn("Bom.readFile")(function* (fs: AppFileSystem.Interface, filePath: string) {
+export const readFile = Effect.fn("Bom.readFile")(function* (fs: FSUtil.Interface, filePath: string) {
   return split(new TextDecoder("utf-8", { ignoreBOM: true }).decode(yield* fs.readFile(filePath)))
 })
 
 /** 读取文件并自动检测编码，返回解码后的文本和编码信息。主路径失败时 fallback 到 UTF-8 + 标记 */
 export const readFileWithEncoding = Effect.fn("Bom.readFileWithEncoding")(function* (
-  fs: AppFileSystem.Interface,
+  fs: FSUtil.Interface,
   filePath: string,
 ) {
   const buffer = yield* fs.readFile(filePath)
@@ -168,7 +168,7 @@ export const readFileWithEncoding = Effect.fn("Bom.readFileWithEncoding")(functi
 })
 
 export const syncFile = Effect.fn("Bom.syncFile")(function* (
-  fs: AppFileSystem.Interface,
+  fs: FSUtil.Interface,
   filePath: string,
   bom: boolean,
 ) {
@@ -206,7 +206,7 @@ function encodeTextWithBom(text: string, encoding: SupportedEncoding, bom: boole
 
 /** 按指定编码写入文件，保持原编码不变。失败时 Effect 失败带 WriteEncodingError */
 export const writeFileWithEncoding = Effect.fn("Bom.writeFileWithEncoding")(function* (
-  fs: AppFileSystem.Interface,
+  fs: FSUtil.Interface,
   filePath: string,
   text: string,
   options: { encoding: SupportedEncoding; bom?: boolean },
@@ -221,7 +221,7 @@ export const writeFileWithEncoding = Effect.fn("Bom.writeFileWithEncoding")(func
 })
 /** 同步文件编码：检查当前文件编码是否与期望一致，不一致则重写 */
 export const syncFileWithEncoding = Effect.fn("Bom.syncFileWithEncoding")(function* (
-  fs: AppFileSystem.Interface,
+  fs: FSUtil.Interface,
   filePath: string,
   options: { encoding: SupportedEncoding; bom: boolean },
 ) {
