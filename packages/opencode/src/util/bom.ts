@@ -1,12 +1,9 @@
 import { Effect } from "effect"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import iconv from "iconv-lite"
-import * as Log from "@opencode-ai/core/util/log"
 
 const BOM_CODE = 0xfeff
 const BOM = String.fromCharCode(BOM_CODE)
-
-const log = Log.create({ service: "bom" })
 
 /** 支持的文件编码枚举（读取自动检测 + 写入显式指定共用） */
 export type SupportedEncoding = "utf8" | "utf16le" | "utf16be" | "gbk" | "gb18030"
@@ -157,7 +154,9 @@ export const readFileWithEncoding = Effect.fn("Bom.readFileWithEncoding")(functi
 
   // 主路径失败 → fallback 到 UTF-8
   const fallbackText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(buffer)
-  log.warn("Bom.readFileWithEncoding fallback", { filePath, encoding, reason: primary.reason, message: primary.message })
+  yield* Effect.logWarning("Bom.readFileWithEncoding fallback").pipe(
+    Effect.annotateLogs({ filePath, encoding, reason: primary.reason, message: primary.message }),
+  )
   const fallback: EncodingResult = {
     text: fallbackText,
     encoding: "utf8",

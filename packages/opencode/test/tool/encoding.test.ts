@@ -4,11 +4,11 @@ import fsp from "fs/promises"
 import { Effect, Layer } from "effect"
 import iconv from "iconv-lite"
 import * as Bom from "../../src/util/bom"
-import { AppFileSystem } from "@opencode-ai/core/filesystem"
+import { FileSystem } from "@opencode-ai/core/filesystem"
 import { testEffect } from "../lib/effect"
 import { TestInstance } from "../fixture/fixture"
 
-const it = testEffect(Layer.mergeAll(AppFileSystem.defaultLayer))
+const it = testEffect(Layer.mergeAll(FileSystem.layer))
 
 const gbkEncode = (text: string) => iconv.encode(text, "gbk")
 
@@ -88,7 +88,7 @@ describe("Bom.looksLikeUtf8", () => {
 describe("Bom.readFileWithEncoding - GB18030 + UTF-16", () => {
   it.instance("decodes GB18030 file (bytes identical to GBK, label is gbk)", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "test-gb18030.txt")
 
@@ -104,7 +104,7 @@ describe("Bom.readFileWithEncoding - GB18030 + UTF-16", () => {
 
   it.instance("decodes UTF-16 LE file with manual BOM prefix", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "test-utf16le.txt")
 
@@ -124,7 +124,7 @@ describe("Bom.readFileWithEncoding - GB18030 + UTF-16", () => {
 
   it.instance("decodes UTF-16 BE file with manual BOM prefix", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "test-utf16be.txt")
 
@@ -145,7 +145,7 @@ describe("Bom.readFileWithEncoding - GB18030 + UTF-16", () => {
 describe("Bom.writeFileWithEncoding - GB18030 + UTF-16 BOM", () => {
   it.instance("writes GB18030 file without BOM (standard)", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "write-gb18030.txt")
 
@@ -161,7 +161,7 @@ describe("Bom.writeFileWithEncoding - GB18030 + UTF-16 BOM", () => {
 
   it.instance("writes UTF-16 LE file with BOM", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "write-utf16le-bom.txt")
 
@@ -177,7 +177,7 @@ describe("Bom.writeFileWithEncoding - GB18030 + UTF-16 BOM", () => {
 
   it.instance("writes UTF-16 BE file with BOM", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "write-utf16be-bom.txt")
 
@@ -195,7 +195,7 @@ describe("Bom.writeFileWithEncoding - GB18030 + UTF-16 BOM", () => {
 describe("Bom.readFileWithEncoding - fallback to UTF-8", () => {
   it.instance("falls back to UTF-8 when iconv decode fails on corrupted GBK-like bytes", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "corrupted-gbk.bin")
 
@@ -218,7 +218,7 @@ describe("Bom.readFileWithEncoding - fallback to UTF-8", () => {
 describe("Bom.writeFileWithEncoding - WriteEncodingError", () => {
   it.instance("fails with WriteEncodingError when iconv cannot encode the text", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "invalid-gbk.txt")
 
@@ -245,7 +245,7 @@ describe("Bom.writeFileWithEncoding - WriteEncodingError", () => {
 describe("Bom.readFileWithEncoding", () => {
   it.instance("detects GBK encoding on read", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "test-gbk.txt")
 
@@ -260,7 +260,7 @@ describe("Bom.readFileWithEncoding", () => {
 
   it.instance("detects UTF-8 encoding on read", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "test-utf8.txt")
 
@@ -274,7 +274,7 @@ describe("Bom.readFileWithEncoding", () => {
 
   it.instance("reads GBK multi-line file", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "test-gbk-multi.txt")
 
@@ -292,7 +292,7 @@ describe("Bom.readFileWithEncoding", () => {
 describe("Bom.writeFileWithEncoding", () => {
   it.instance("writes GBK file and preserves encoding", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "write-gbk.txt")
 
@@ -310,7 +310,7 @@ describe("Bom.writeFileWithEncoding", () => {
 
   it.instance("writes UTF-8 file and preserves encoding", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "write-utf8.txt")
 
@@ -324,7 +324,7 @@ describe("Bom.writeFileWithEncoding", () => {
 
   it.instance("writes GBK multi-line and preserves encoding", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "write-gbk-multi.txt")
 
@@ -341,7 +341,7 @@ describe("Bom.writeFileWithEncoding", () => {
 describe("edit + encoding preservation", () => {
   it.instance("editing GBK file preserves encoding", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "edit-gbk.txt")
 
@@ -364,7 +364,7 @@ describe("edit + encoding preservation", () => {
 
   it.instance("multiple edits to GBK file preserve encoding", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "edit-gbk-multi.txt")
 
@@ -391,7 +391,7 @@ describe("edit + encoding preservation", () => {
 
   it.instance("editing UTF-8 file preserves encoding", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "edit-utf8.txt")
 
@@ -416,7 +416,7 @@ describe("edit + encoding preservation", () => {
 describe("ReadTool limit/offset with encoded files", () => {
   it.instance("reads GBK file line ranges correctly", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "read-gbk-lines.txt")
 
@@ -432,7 +432,7 @@ describe("ReadTool limit/offset with encoded files", () => {
 
   it.instance("reads UTF-8 file line ranges correctly", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "read-utf8-lines.txt")
 
@@ -450,7 +450,7 @@ describe("ReadTool limit/offset with encoded files", () => {
 describe("Bom.syncFileWithEncoding", () => {
   it.instance("syncs file back to original encoding after format changes", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "sync-gbk.txt")
 

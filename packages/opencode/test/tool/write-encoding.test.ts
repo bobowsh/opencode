@@ -5,12 +5,12 @@ import iconv from "iconv-lite"
 import * as Bom from "../../src/util/bom"
 import { ConfigEncoding } from "../../src/config/encoding"
 import { Config } from "../../src/config/config"
-import { AppFileSystem } from "@opencode-ai/core/filesystem"
+import { FileSystem } from "@opencode-ai/core/filesystem"
 import { testEffect } from "../lib/effect"
 import { TestInstance } from "../fixture/fixture"
 
 const it = testEffect(
-  Layer.mergeAll(AppFileSystem.defaultLayer, Config.defaultLayer),
+  Layer.mergeAll(FileSystem.layer, Config.defaultLayer),
 )
 
 describe("ConfigEncoding.getFileEncoding", () => {
@@ -121,7 +121,7 @@ describe("ConfigEncoding.getFileEncoding", () => {
 describe("write tool encoding integration", () => {
   it.instance("creates .cpp file with GBK encoding", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "test.cpp")
 
@@ -140,7 +140,7 @@ describe("write tool encoding integration", () => {
 
   it.instance("creates .txt file with UTF-8 encoding", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "readme.txt")
 
@@ -156,7 +156,7 @@ describe("write tool encoding integration", () => {
 
   it.instance("creates .xml file with GBK encoding by default", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "config.xml")
 
@@ -172,7 +172,7 @@ describe("write tool encoding integration", () => {
 
   it.instance("allows explicit encoding parameter to override default", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "override.txt")
 
@@ -188,7 +188,7 @@ describe("write tool encoding integration", () => {
 
   it.instance("writes .txt file as GBK when explicitly specified", () =>
     Effect.gen(function* () {
-      const afs = yield* AppFileSystem.Service
+      const afs = yield* FileSystem.Service
       const dir = yield* TestInstance
       const filePath = path.join(dir.directory, "forced-gbk.txt")
 

@@ -1,5 +1,7 @@
 import yargs from "yargs"
 import { hideBin } from "yargs/helpers"
+import path from "path"
+import fs from "fs/promises"
 import { RunCommand } from "./cli/cmd/run"
 import { GenerateCommand } from "./cli/cmd/generate"
 import { ConsoleCommand } from "./cli/cmd/account"
@@ -29,6 +31,9 @@ import { DbCommand } from "./cli/cmd/db"
 import { errorMessage } from "./util/error"
 import { PluginCommand } from "./cli/cmd/plug"
 import { Heap } from "./cli/heap"
+import { Global } from "@opencode-ai/core/global"
+
+const pidFile = path.join(Global.Path.state, "opencode.pid")
 
 
 const args = hideBin(process.argv)
@@ -77,6 +82,24 @@ const cli = yargs(args)
     process.env.AGENT = "1"
     process.env.OPENCODE = "1"
     process.env.OPENCODE_PID = String(process.pid)
+
+    // 单实例检测：读取 PID 文件，杀掉旧进程，写入当前 PID
+    try {
+      const oldPid = parseInt(await fs.readFile(pidFile, "utf-8"), 10)
+      if (!isNaN(oldPid) && oldPid !== process.pid) {
+        try {
+          process.kill(oldPid, 0) // 检查进程是否存在
+          process.kill(oldPid, "SIGTERM") // 杀掉旧进程
+          // 等待旧进程退出
+          await new Promise((resolve) => setTimeout(resolve, 500))
+        } catch {
+          // 进程不存在或已退出，忽略
+        }
+      }
+    } catch {
+      // PID 文件不存在或无法读取，忽略
+    }
+    await fs.writeFile(pidFile, String(process.pid))
   })
   .usage("")
   .completion("completion", "generate shell completion script")
@@ -136,6 +159,12 @@ try {
   }
   process.exitCode = 1
 } finally {
+  // 清理 PID 文件
+  try {
+    await fs.unlink(pidFile)
+  } catch {
+    // 忽略清理失败
+  }
   // Some subprocesses don't react properly to SIGTERM and similar signals.
   // Most notably, some docker-container-based MCP servers don't handle such signals unless
   // run using `docker run --init`.
