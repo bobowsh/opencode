@@ -1,0 +1,27 @@
+Search the persistent memory index for prior knowledge that is relevant to the current task.
+
+Use this tool BEFORE attempting non-trivial work to recall:
+- User preferences and conventions established in prior sessions
+- Project-specific knowledge, conventions, and notes
+- Facts, decisions, or context the user has previously shared
+
+Memory is the long-term recall layer. The system prompt already includes the most
+relevant recent memory entries; use this tool to fetch additional entries when
+the auto-injected ones are not enough.
+
+Results are returned as `{path, snippet, score, scope, type}` ordered by
+relevance. Each result includes a file path under `$OPENCODE_CONFIG_DIR/memory/`
+(for global entries) or `<project>/.opencode/memory/` (for project/session
+entries), plus a snippet of the matched content.
+
+Do NOT use this tool to search the current project source code — use `grep` for
+that. Do NOT use it to search prior conversation history — use `history_search`
+for that.
+
+Parameters:
+- `query` (required): natural-language keywords describing what to recall
+- `scope` (optional): restrict to `global`, `project`, or `session`
+- `type` (optional): memory type filter (e.g., `preferences`, `project-notes`)
+- `limit` (optional): max number of results (default 10)
+
+Returns a formatted list of memory entries with paths and snippets.

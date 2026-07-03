@@ -157,9 +157,21 @@ await $`rm -rf dist`
 
 const binaries: Record<string, string> = {}
 if (!skipInstall) {
-  await $`bun install --os="*" --cpu="*" @opentui/core@${pkg.dependencies["@opentui/core"]}`
-  await $`bun install --os="*" --cpu="*" @parcel/watcher@${pkg.dependencies["@parcel/watcher"]}`
-  await $`bun install --os="*" --cpu="*" @ff-labs/fff-bun@${pkg.dependencies["@ff-labs/fff-bun"]}`
+  const nativePackages = [
+    { name: "@opentui/core", version: pkg.dependencies["@opentui/core"] },
+    { name: "@parcel/watcher", version: pkg.dependencies["@parcel/watcher"] },
+    { name: "@ff-labs/fff-bun", version: pkg.dependencies["@ff-labs/fff-bun"] },
+  ]
+
+  for (const nativePackage of nativePackages) {
+    const localPath = path.resolve(dir, `node_modules/${nativePackage.name}`)
+    if (!fs.existsSync(localPath)) {
+      console.log(`Installing missing native package: ${nativePackage.name}@${nativePackage.version}`)
+      await $`bun install --os="*" --cpu="*" ${nativePackage.name}@${nativePackage.version}`
+    } else {
+      console.log(`Using local native package: ${nativePackage.name}@${nativePackage.version}`)
+    }
+  }
 }
 for (const item of targets) {
   const name = [

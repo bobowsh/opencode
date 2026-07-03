@@ -41,6 +41,7 @@ export function provider(model: Provider.Model) {
 export interface Interface {
   readonly environment: (model: Provider.Model) => Effect.Effect<string[]>
   readonly skills: (agent: Agent.Info) => Effect.Effect<string | undefined>
+  readonly memory: (agent: Agent.Info) => Effect.Effect<string | undefined>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SystemPrompt") {}
@@ -102,6 +103,29 @@ export const layer = Layer.effect(
           // the agents seem to ingest the information about skills a bit better if we present a more verbose
           // version of them here and a less verbose version in tool description, rather than vice versa.
           Skill.fmt(list, { verbose: true }),
+        ].join("\n")
+      }),
+
+      memory: Effect.fn("SystemPrompt.memory")(function* (_agent: Agent.Info) {
+        return [
+          "Persistent memory is available across sessions and conversations.",
+          "",
+          "You have four layers of memory at your disposal:",
+          "  1. **Project memory** (MEMORY.md in the project root)",
+          "     — durable project-level knowledge (rules, architecture decisions, conventions)",
+          "  2. **Session checkpoint** (<session_id>/checkpoint.md)",
+          "     — structured state of past work, discoveries, errors, files touched",
+          "  3. **Session notes** (<session_id>/notes.md)",
+          "     — your scratchpad for the current session",
+          "  4. **Global memory** ($OPENCODE_CONFIG_DIR/memory/global/MEMORY.md)",
+          "     — user-level cross-project preferences",
+          "",
+          "Use the `memory_search` tool to recall prior knowledge before starting non-trivial work.",
+          "Use the `history_search` tool to recall past conversations, tool calls, and errors.",
+          "Use the `checkpoint_write` tool to commit a new checkpoint after significant work.",
+          "",
+          "If a system reminder shows a 'Session memory' block, that content is ALREADY in your context —",
+          "do not re-Read those files. Use Grep for specific facts instead.",
         ].join("\n")
       }),
     })

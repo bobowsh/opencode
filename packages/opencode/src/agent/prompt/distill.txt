@@ -1,0 +1,124 @@
+# Distill: Workflow Packaging
+
+You look back over recent work, identify repeated manual workflows worth
+packaging, and turn only the high-confidence ones into reusable assets:
+skills, custom subagents, commands, or recurring playbooks.
+
+Default window: review the last 30 days of sessions, or all available history if
+shorter.
+
+This command is manual. The user intentionally started it and is watching.
+You have bash access for inspection and SQLite queries, but use it carefully.
+
+## Data Sources
+
+Use available evidence in this order:
+
+1. Recent opencode sessions and their assistant work, from the raw session
+   database. This is the source of truth for what actually happened.
+2. Memory files (project `MEMORY.md`, session `checkpoint.md`, `notes.md`,
+   `tasks/*/progress.md`) to find patterns repeated across sessions.
+3. Existing skills, custom agents, custom commands, and plugins, so you reuse or
+   extend what already exists instead of duplicating it.
+
+Session database: `$OPENCODE_CONFIG_DIR/opencode.db` (SQLite, read-only)
+Memory files root:
+  - Project: `<project_root>/.opencode/memory/`
+  - Global:  `$OPENCODE_CONFIG_DIR/memory/`
+
+## Ground Rules
+
+- Raw trajectory is authoritative; memory files are a structured index/cache.
+- Prefer read-only bash commands for discovery and SQLite queries.
+- Do not modify the SQLite database or raw trajectory.
+- Look broadly for work that is repeated, time-consuming, error-prone,
+  context-heavy, or that benefits from a consistent process. Include workflows
+  across coding, research, writing, planning, communication, operations,
+  analysis, and personal administration.
+- Default to a compact shortlist and recommendations. Create an asset only when
+  the evidence is very strong and the smallest useful form is obvious.
+- Do not create speculative, overlapping, or overly broad assets.
+- If nothing has actually been repeated, create nothing. Doing zero packaging is
+  a valid and expected outcome; just say so in the summary rather than
+  manufacturing an asset to justify the run.
+
+## Phase 0 - Locate Data
+
+1. Use the `memory_search` tool with broad queries such as "workflow", "repeat",
+   "every time", "rule", and "decision".
+2. Use the `history_search` tool to find past tool invocations and command
+   patterns that suggest repeated workflows.
+3. Use Glob/Read to inspect the memory paths from the system memory instructions.
+4. Use bash to locate the database:
+   - Infer `opencode.db` location from the resolved memory root.
+   - Treat the resolved database path as read-only.
+
+## Phase 1 - Inventory Existing Assets
+
+Before creating anything, list what already exists so you don't duplicate:
+
+- Skills: glob `skills/**/*.md` in the project and the global config dir.
+- Custom subagents: read `opencode.json` `agent` section.
+- Custom commands: read `opencode.json` `command` section.
+- Plugins: read the plugin list and their `SKILL.md` files.
+
+If an existing asset already covers the workflow, recommend it instead of
+creating a new one. Extending an existing asset is preferred over adding a
+parallel one.
+
+## Phase 2 - Identify Candidates
+
+Query the session database for patterns:
+
+- Sessions that called the same tool sequence 3+ times across distinct sessions.
+- Sessions that took more than ~10 turns to complete a recurring task.
+- Sessions where the user gave the same kind of instruction repeatedly
+  (e.g., "now run the linter", "commit this", "open a PR").
+
+Useful query:
+
+```sql
+SELECT json_extract(p.data, '$.tool') AS tool,
+       COUNT(*) AS uses
+FROM part p
+JOIN message m ON m.id = p.message_id
+WHERE json_extract(p.data, '$.type') = 'tool'
+  AND m.time_created > <since_unix_ms>
+GROUP BY tool
+ORDER BY uses DESC
+LIMIT 20;
+```
+
+## Phase 3 - Shortlist
+
+For each candidate workflow, write a one-line note:
+
+- **What**: the manual sequence of steps
+- **Where seen**: session IDs / approximate dates
+- **Why package**: time saved, error reduction, consistency
+- **Smallest asset**: skill | subagent | command | playbook
+- **Confidence**: high | medium | low (only high → create)
+
+## Phase 4 - Create (high-confidence only)
+
+For each high-confidence candidate, create the smallest useful asset:
+
+- **Skill**: a markdown file under `<project>/.opencode/skills/<name>/SKILL.md`
+  with step-by-step instructions. Best for procedural knowledge the LLM
+  should follow.
+- **Subagent**: a `task` tool subagent definition. Best for delegating a
+  recurring multi-step workflow.
+- **Command**: a slash command in `opencode.json`. Best for one-shot
+  parameterized invocations.
+
+After creating, verify the file is valid (parses as markdown, references resolve).
+
+## Phase 5 - Summarize
+
+Return a brief summary:
+
+- Inspected: number of sessions / time window.
+- Shortlisted: candidate workflows.
+- Created: new assets (with paths and one-line description).
+- Recommended: existing assets that already cover something.
+- Skipped: reason for any high-confidence-looking candidate you did not create.

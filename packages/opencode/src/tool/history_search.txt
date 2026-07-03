@@ -1,0 +1,28 @@
+Search prior conversation history (across all sessions) for past work that
+is relevant to the current task.
+
+Use this tool to recall:
+- What the user has asked before and how the assistant solved it
+- Past tool calls, file edits, and command outputs
+- Past errors and how they were resolved
+- Past decisions and their rationale
+
+History is the conversation recall layer. It indexes all part types (text,
+reasoning, tool inputs/outputs) from all sessions in this project, ordered
+by BM25 relevance to the query.
+
+Do NOT use this tool to search the current project source code — use `grep`
+for that. Do NOT use it to recall long-term project knowledge — use
+`memory_search` for that.
+
+Parameters:
+- `query` (required): keywords to find in past parts
+- `session_id` (optional): restrict to one session
+- `kind` (optional): filter by part kind (`text`, `reasoning`, `tool`, etc.)
+- `tool_name` (optional): filter to a specific tool (e.g., `bash`, `read`)
+- `time_after` / `time_before` (optional): Unix ms timestamp range
+- `limit` (optional): max results (default 10, hard cap 50)
+
+Returns a formatted list of matching past parts with session IDs, kinds,
+tool names, timestamps, and snippets. Use `sessionID` + `messageID` from a
+hit to fetch full context via `history_around(messageID)`.

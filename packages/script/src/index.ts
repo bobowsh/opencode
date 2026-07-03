@@ -33,6 +33,10 @@ const IS_PREVIEW = CHANNEL !== "latest"
 
 const VERSION = await (async () => {
   if (env.OPENCODE_VERSION) return env.OPENCODE_VERSION
+  // 优先从 packages/opencode/package.json 读取 version
+  const opencodePkgPath = path.resolve(import.meta.dir, "../../opencode/package.json")
+  const opencodePkg = await Bun.file(opencodePkgPath).json().catch(() => null)
+  if (opencodePkg?.version) return opencodePkg.version
   if (IS_PREVIEW) return `0.0.0-${CHANNEL}-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}`
   const version = await fetch("https://registry.npmjs.org/opencode-ai/latest")
     .then((res) => {

@@ -27,6 +27,9 @@ import { Provider } from "@/provider/provider"
 
 import { WebSearchTool } from "./websearch"
 import { LspTool } from "./lsp"
+import { MemorySearchTool } from "./memory_search"
+import { HistorySearchTool } from "./history_search"
+import { CheckpointWriteTool } from "./checkpoint_write"
 import * as Truncate from "./truncate"
 import { ApplyPatchTool } from "./apply_patch"
 import { Glob } from "@opencode-ai/core/util/glob"
@@ -48,6 +51,9 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { Agent } from "../agent/agent"
 import { Skill } from "../skill"
 import { Permission } from "@/permission"
+import { Memory } from "@/memory"
+import { History } from "@/history"
+import { SessionCheckpoint } from "@/session/checkpoint"
 import { BackgroundJob } from "@/background/job"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 import { ProviderV2 } from "@opencode-ai/core/provider"
@@ -105,6 +111,9 @@ export const layer = Layer.effect(
     const greptool = yield* GrepTool
     const patchtool = yield* ApplyPatchTool
     const skilltool = yield* SkillTool
+    const memorysearchtool = yield* MemorySearchTool
+    const historysearchtool = yield* HistorySearchTool
+    const checkpointwritetool = yield* CheckpointWriteTool
     const agent = yield* Agent.Service
 
     const state = yield* InstanceState.make<State>(
@@ -212,6 +221,9 @@ export const layer = Layer.effect(
           question: Tool.init(question),
           lsp: Tool.init(lsptool),
           plan: Tool.init(plan),
+          memory_search: Tool.init(memorysearchtool),
+          history_search: Tool.init(historysearchtool),
+          checkpoint_write: Tool.init(checkpointwritetool),
         })
 
         return {
@@ -233,6 +245,9 @@ export const layer = Layer.effect(
             tool.patch,
             ...(flags.experimentalLspTool ? [tool.lsp] : []),
             ...(flags.experimentalPlanMode && flags.client === "cli" ? [tool.plan] : []),
+            tool.memory_search,
+            tool.history_search,
+            tool.checkpoint_write,
           ],
           task: tool.task,
           read: tool.read,
@@ -336,7 +351,15 @@ export const defaultLayer = Layer.suspend(() =>
       Layer.provide(CrossSpawnSpawner.defaultLayer),
       Layer.provide(Truncate.defaultLayer),
     )
-    .pipe(Layer.provide(Database.defaultLayer), Layer.provide(RuntimeFlags.defaultLayer)),
+    .pipe(Layer.provide(Database.defaultLayer), Layer.provide(RuntimeFlags.defaultLayer))
+    .pipe(
+      Layer.provide(Memory.layer.pipe(Layer.provide(Config.defaultLayer), Layer.provide(Database.defaultLayer))),
+      Layer.provide(History.layer.pipe(Layer.provide(Config.defaultLayer), Layer.provide(Database.defaultLayer))),
+      Layer.provide(SessionCheckpoint.layer.pipe(
+        Layer.provide(Config.defaultLayer),
+        Layer.provide(Memory.layer.pipe(Layer.provide(Config.defaultLayer), Layer.provide(Database.defaultLayer))),
+      )),
+    ),
 )
 
 function isZodType(value: unknown): value is z.ZodType {

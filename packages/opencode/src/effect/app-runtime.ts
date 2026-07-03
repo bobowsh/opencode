@@ -46,6 +46,9 @@ import { Worktree } from "@/worktree"
 import { Installation } from "@/installation"
 import { ShareNext } from "@/share/share-next"
 import { SessionShare } from "@/share/session"
+import { Memory } from "@/memory"
+import { History } from "@/history"
+import { SessionCheckpoint } from "@/session/checkpoint"
 import { Npm } from "@opencode-ai/core/npm"
 import { memoMap } from "@opencode-ai/core/effect/memo-map"
 import { BackgroundJob } from "@/background/job"
@@ -103,6 +106,27 @@ export const AppLayer = Layer.mergeAll(
   Layer.provideMerge(Ripgrep.defaultLayer),
   Layer.provideMerge(InstanceLayer.layer),
   Layer.provideMerge(Observability.layer),
+  Layer.provideMerge(
+    Memory.layer.pipe(
+      Layer.provide(Config.defaultLayer),
+      Layer.provide(Database.defaultLayer),
+    ),
+  ),
+  Layer.provideMerge(
+    History.layer.pipe(
+      Layer.provide(Config.defaultLayer),
+      Layer.provide(Database.defaultLayer),
+    ),
+  ),
+  Layer.provideMerge(
+    SessionCheckpoint.layer.pipe(
+      Layer.provide(Config.defaultLayer),
+      Layer.provide(Memory.layer.pipe(
+        Layer.provide(Config.defaultLayer),
+        Layer.provide(Database.defaultLayer),
+      )),
+    ),
+  ),
 )
 
 const rt = ManagedRuntime.make(AppLayer, { memoMap })

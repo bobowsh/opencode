@@ -42,6 +42,55 @@ const InfoSchema = Schema.Struct({
   fileEncoding: Schema.optional(ConfigEncoding.FileEncodingInfo).annotate({
     description: "文件编码配置：扩展名到编码的映射表和默认编码",
   }),
+  memory: Schema.optional(Schema.Struct({
+    reconcile_on_search: Schema.optional(Schema.Boolean).annotate({
+      description: "搜索前是否自动 reconcile 磁盘文件变更到 FTS 索引",
+    }),
+    search_score_floor: Schema.optional(Schema.Number).annotate({
+      description: "BM25 相对分数阈值：低于最高分 × 此阈值的搜索结果被过滤掉",
+    }),
+  })).annotate({ description: "文件记忆 FTS 索引与搜索配置" }),
+  history: Schema.optional(Schema.Struct({
+    kinds: Schema.optional(Schema.Array(Schema.String)).annotate({
+      description: "哪些 part kind 被索引到 history FTS",
+    }),
+  })).annotate({ description: "会话历史全文索引配置" }),
+  checkpoint: Schema.optional(Schema.Struct({
+    enabled: Schema.optional(Schema.Boolean).annotate({
+      description: "Whether to enable automatic checkpoint writing",
+    }),
+    fork: Schema.optional(Schema.Boolean).annotate({
+      description: "Whether the writer subagent should fork the parent's prefix cache",
+    }),
+    token_threshold: Schema.optional(Schema.Number).annotate({
+      description: "Token count that triggers a checkpoint write",
+    }),
+    push_caps: Schema.optional(Schema.Struct({
+      checkpoint: Schema.optional(Schema.Number),
+      memory: Schema.optional(Schema.Number),
+      notes: Schema.optional(Schema.Number),
+      global: Schema.optional(Schema.Number),
+      tasks_ledger: Schema.optional(Schema.Number),
+      actor_ledger: Schema.optional(Schema.Number),
+      memory_titles: Schema.optional(Schema.Number),
+    })),
+  })).annotate({ description: "Checkpoint system configuration" }),
+  dream: Schema.optional(Schema.Struct({
+    auto: Schema.optional(Schema.Boolean).annotate({
+      description: "是否在新会话启动时自动触发 dream（默认 true）",
+    }),
+    interval_days: Schema.optional(Schema.Number).annotate({
+      description: "两次 dream 之间的最小天数（默认 7）",
+    }),
+  })).annotate({ description: "Dream 记忆整合子代理配置" }),
+  distill: Schema.optional(Schema.Struct({
+    auto: Schema.optional(Schema.Boolean).annotate({
+      description: "是否在新会话启动时自动触发 distill（默认 true）",
+    }),
+    interval_days: Schema.optional(Schema.Number).annotate({
+      description: "两次 distill 之间的最小天数（默认 30）",
+    }),
+  })).annotate({ description: "Distill 工作流打包子代理配置" }),
 })
 
 // Custom merge function that concatenates array fields instead of replacing them
@@ -122,6 +171,36 @@ type Info = ConfigV1.Info & {
   plugin_origins?: ConfigPlugin.Origin[]
   // 文件编码配置：用户可在 opencode.json 中指定文件扩展名到编码的映射
   fileEncoding?: ConfigEncoding.FileEncodingInfo
+  // 记忆 FTS 索引与搜索配置
+  memory?: {
+    reconcile_on_search?: boolean
+    search_score_floor?: number
+  }
+  history?: {
+    kinds?: string[]
+  }
+  checkpoint?: {
+    enabled?: boolean
+    fork?: boolean
+    token_threshold?: number
+    push_caps?: {
+      checkpoint?: number
+      memory?: number
+      notes?: number
+      global?: number
+      tasks_ledger?: number
+      actor_ledger?: number
+      memory_titles?: number
+    }
+  }
+  dream?: {
+    auto?: boolean
+    interval_days?: number
+  }
+  distill?: {
+    auto?: boolean
+    interval_days?: number
+  }
 }
 
 type State = {

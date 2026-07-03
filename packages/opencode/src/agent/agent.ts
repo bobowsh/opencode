@@ -14,6 +14,9 @@ import PROMPT_COMPACTION from "./prompt/compaction.txt"
 import PROMPT_EXPLORE from "./prompt/explore.txt"
 import PROMPT_SUMMARY from "./prompt/summary.txt"
 import PROMPT_TITLE from "./prompt/title.txt"
+import PROMPT_CHECKPOINT_WRITER from "./prompt/checkpoint/writer.txt"
+import PROMPT_DREAM from "./prompt/dream.txt"
+import PROMPT_DISTILL from "./prompt/distill.txt"
 import { Permission } from "@/permission"
 import { mergeDeep, pipe, sortBy, values } from "remeda"
 import { Global } from "@opencode-ai/core/global"
@@ -256,6 +259,80 @@ export const layer = Layer.effect(
               user,
             ),
             prompt: PROMPT_SUMMARY,
+          },
+          "checkpoint-writer": {
+            name: "checkpoint-writer",
+            description:
+              "Maintains the session's checkpoint.md file. Triggered automatically when the main agent's context window grows past the configured threshold. Read the prior checkpoint and recent session messages, then write a new checkpoint.md that captures the session state.",
+            mode: "subagent",
+            native: true,
+            hidden: true,
+            prompt: PROMPT_CHECKPOINT_WRITER,
+            permission: Permission.merge(
+              defaults,
+              Permission.fromConfig({
+                "*": "deny",
+                read: "allow",
+                write: "allow",
+                edit: "allow",
+                apply_patch: "allow",
+                glob: "allow",
+                grep: "allow",
+                todowrite: "deny",
+              }),
+              user,
+            ),
+            options: {},
+          },
+          dream: {
+            name: "dream",
+            description:
+              "Consolidates durable project memory by reviewing the recent session trajectory and promoting verified facts to MEMORY.md. Auto-triggered (configurable interval) or manually invoked via /dream.",
+            mode: "subagent",
+            native: true,
+            hidden: true,
+            prompt: PROMPT_DREAM,
+            permission: Permission.merge(
+              defaults,
+              Permission.fromConfig({
+                "*": "deny",
+                read: "allow",
+                write: "allow",
+                edit: "allow",
+                apply_patch: "allow",
+                glob: "allow",
+                grep: "allow",
+                bash: "allow",
+                todowrite: "deny",
+              }),
+              user,
+            ),
+            options: {},
+          },
+          distill: {
+            name: "distill",
+            description:
+              "Reviews repeated manual workflows across sessions and creates reusable skills, agents, or commands. Auto-triggered (configurable interval) or manually invoked via /distill.",
+            mode: "subagent",
+            native: true,
+            hidden: true,
+            prompt: PROMPT_DISTILL,
+            permission: Permission.merge(
+              defaults,
+              Permission.fromConfig({
+                "*": "deny",
+                read: "allow",
+                write: "allow",
+                edit: "allow",
+                apply_patch: "allow",
+                glob: "allow",
+                grep: "allow",
+                bash: "allow",
+                todowrite: "deny",
+              }),
+              user,
+            ),
+            options: {},
           },
         }
 

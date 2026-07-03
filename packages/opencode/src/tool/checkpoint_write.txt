@@ -1,0 +1,27 @@
+Write the new content of the session's checkpoint.md file.
+
+This is the tool used by the `checkpoint-writer` subagent. The LLM-driven
+writer subagent decides what content to write (based on its read of the
+prior checkpoint, the session messages, and any memory context), then
+calls this tool to commit the new content to disk.
+
+After writing, the file is validated against the 16-rule checkpoint
+validator:
+- Topic: line on the first non-blank line
+- Required sub-sections present and in order
+- Discovered entries de-duplicated against prior titles
+- Each Discovered entry has Why: and How to apply: lines
+- Total content under the 11K token budget
+- Each section under its budget
+
+If validation fails, the tool returns the list of violations. The writer
+must fix them and call this tool again.
+
+The tool will create the file (and parent directory) if it does not exist.
+Calling this tool with the same content as the current file is a no-op.
+
+Parameters:
+- `content` (required): the full new content of checkpoint.md
+- `session_id` (optional): target session; defaults to the current session
+
+Returns validation feedback (errors / warnings / budget violations).

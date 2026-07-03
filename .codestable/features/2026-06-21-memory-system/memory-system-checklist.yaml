@@ -1,0 +1,144 @@
+feature: 2026-06-21-memory-system
+created: 2026-06-21
+
+steps:
+  - action: "结构健康度微重构：将 session/checkpoint*.ts 搬到 session/checkpoint/ 子目录"
+    exit_signal: "编译绿灯 + 全部测试通过 + import 路径 diff 正确"
+    status: completed
+
+  - action: "核心 FTS 基础设施：定义 packages/opencode/src/ 下 Drizzle 表 + packages/core/src/database/migration/ 下 TypeScript 迁移（基础表 + FTS5 虚拟表 + 触发器）+ storage/schema.ts re-export + migration.gen.ts 注册"
+    exit_signal: "bun typecheck 通过，启动后 memory_fts 和 history_fts 表存在，FTS5 虚拟表可用"
+    status: completed
+
+  - action: "Memory 模块移植：index/service/paths/reconcile/fts.sql/fts-query"
+    exit_signal: "Memory.reconcile 可扫描 <data>/memory/ 并写 FTS 表"
+    status: completed
+
+  - action: "History 模块移植：service/writer/backfill/extract/fts.sql/fts-query/resolve"
+    exit_signal: "History.search 返回实时索引的会话消息"
+    status: completed
+
+  - action: "Config 扩展 + Tool 注册：添加 memory/history/dream/distill 配置字段到 InfoSchema，注册 memory/history 工具到 ToolRegistry"
+    exit_signal: "配置默认值正确 + memory/history 工具出现在工具列表中"
+    status: completed
+
+  - action: "Checkpoint 系统移植：checkpoint 核心 + validator/retry/context/align + checkpoint-writer agent 注册"
+    exit_signal: "checkpoint-writer 可被触发并写入 checkpoint.md"
+    status: completed
+
+  - action: "Compaction 扩展 + System Prompt 注入：checkpoint-aware 上下文重建 + buildMemoryInstructions"
+    exit_signal: "Compaction 后上下文包含 checkpoint + memory 内容；system prompt 含四层文件说明"
+    status: completed
+
+  - action: "Dream/Distill 移植：注册 dream/distill 为 SYSTEM_SPAWNED_AGENT_TYPE 内置 agent + dream.txt/distill.txt prompt + /dream /distill 命令 + auto-dream.ts 自动触发逻辑"
+    exit_signal: "/dream 可提取知识到 MEMORY.md；新会话启动时按配置自动触发 dream/distill"
+    status: completed
+
+  - action: "Bootstrap 集成：History.Backfill.init + Dream.init 启动注册"
+    exit_signal: "启动时自动回填 history FTS + dream/distill 自动触发机制就绪"
+    status: completed
+
+  - action: "测试全量移植与适配：移植全部 ~22 个测试文件（memory/ + history/ + tool/ + runloop 不变量），适配 opencode 测试框架"
+    exit_signal: "bun test --timeout 30000 全部通过"
+    status: in_progress
+
+checks:
+  - item: "Memory.reconcile 可扫描 <data>/memory/ 目录并写 FTS 表"
+    source: 名词契约
+    status: completed
+
+  - item: "Memory.search 返回 BM25 排序、scope 过滤、score floor 降噪"
+    source: 名词契约
+    status: completed
+
+  - item: "History.search 支持 scope/session/kind/tool_name/time 过滤"
+    source: 名词契约
+    status: completed
+
+  - item: "History.around 返回锚点消息前后 ±N 条上下文"
+    source: 名词契约
+    status: completed
+
+  - item: "HistoryWriter 通过 EventV2 订阅 PartUpdated/PartRemoved 实时索引"
+    source: 编排骨架
+    status: completed
+
+  - item: "HistoryBackfill 启动时扫描 PartTable 并索引"
+    source: 编排骨架
+    status: completed
+
+  - item: "Checkpoint writer 在 token 阈值触发时自动写 checkpoint.md"
+    source: 编排骨架
+    status: completed
+
+  - item: "Checkpoint 有 validate-retry 循环和 16 条验证规则"
+    source: 流程级约束
+    status: completed
+
+  - item: "Compaction 在上下文超限时触发 checkpoint-aware 重建"
+    source: 编排骨架
+    status: completed
+
+  - item: "System prompt 含 buildMemoryInstructions 四层文件说明"
+    source: 挂载点
+    status: completed
+
+  - item: "memory 和 history 工具注册在 ToolRegistry.builtin 中"
+    source: 挂载点
+    status: completed
+
+  - item: "checkpoint-writer 注册为 opencode 内置 agent"
+    source: 挂载点
+    status: completed
+
+  - item: "InstanceBootstrap 中调用 Backfill.init + Dream.init"
+    source: 挂载点
+    status: completed
+
+  - item: "配置项 memory/history/dream/distill 可在 opencode.json 覆盖"
+    source: 挂载点
+    status: completed
+
+  - item: "代码中不出现 cc_index / resolveProjectId(SHA256) / Bus.Service / Database.prepare()"
+    source: 范围守护
+    status: completed
+
+  - item: "dream 注册为 SYSTEM_SPAWNED_AGENT_TYPE 内置 agent（dream.txt prompt + subagent + hidden + toolAllowlist）"
+    source: 名词层
+    status: completed
+
+  - item: "distill 注册为 SYSTEM_SPAWNED_AGENT_TYPE 内置 agent（distill.txt prompt + subagent + hidden + toolAllowlist）"
+    source: 名词层
+    status: completed
+
+  - item: "/dream 命令触发 dream agent 做记忆整合"
+    source: 验收场景
+    status: completed
+
+  - item: "/distill 命令触发 distill agent 打包工作流"
+    source: 验收场景
+    status: completed
+
+  - item: "新会话启动时检查 shouldAutoDream() — 配置 + 间隔 + 项目年龄"
+    source: 编排骨架
+    status: completed
+
+  - item: "新会话启动时检查 shouldAutoDistill() — 配置 + 间隔 + 项目年龄"
+    source: 编排骨架
+    status: completed
+
+  - item: "dream/distill 是 SYSTEM_SPAWNED_AGENT_TYPE，interactive: false"
+    source: 流程级约束
+    status: completed
+
+  - item: "启动后 history FTS 表包含已存在的历史消息索引"
+    source: 验收场景
+    status: completed
+
+  - item: "删除 memory_fts 表后 memory search 不可用"
+    source: 挂载点
+    status: completed
+
+  - item: "删除 history 工具后 LLM 无法调用 history search"
+    source: 挂载点
+    status: completed
