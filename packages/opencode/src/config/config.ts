@@ -358,6 +358,10 @@ const layer = Layer.effect(
             const url = key.replace(/\/+$/, "")
             authEnv[value.key] = value.token
             const wellknownURL = `${url}/.well-known/opencode`
+            if (!Flag.isNetworkAllowed(wellknownURL)) {
+              yield* Effect.logDebug("skipping remote config fetch (network restricted)", { url })
+              continue
+            }
             yield* Effect.logDebug("fetching remote config", { url: wellknownURL })
             const wellknown = yield* fetchRemoteJson(wellknownURL, undefined, ConfigV1.WellKnown, url)
             const remote = yield* Effect.promise(() =>

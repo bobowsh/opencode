@@ -12,6 +12,9 @@ function enabledByExperimental(key: string) {
   return process.env[key] === undefined ? truthy("OPENCODE_EXPERIMENTAL") : truthy(key)
 }
 
+/** 自动内网检测标记：第一个外网请求失败后设为 true */
+let _isIntranet = false
+
 export const Flag = {
   OTEL_EXPORTER_OTLP_ENDPOINT: process.env["OTEL_EXPORTER_OTLP_ENDPOINT"],
   OTEL_EXPORTER_OTLP_HEADERS: process.env["OTEL_EXPORTER_OTLP_HEADERS"],
@@ -48,6 +51,7 @@ export const Flag = {
 
   OPENCODE_WORKSPACE_ID: process.env["OPENCODE_WORKSPACE_ID"],
   OPENCODE_EXPERIMENTAL_WORKSPACES: enabledByExperimental("OPENCODE_EXPERIMENTAL_WORKSPACES"),
+  OPENCODE_DISABLE_NET: truthy("OPENCODE_DISABLE_NET"),
 
   // Evaluated at access time (not module load) because tests, the CLI, and
   // external tooling set these env vars at runtime.
@@ -74,5 +78,51 @@ export const Flag = {
   },
   get OPENCODE_CLIENT() {
     return process.env["OPENCODE_CLIENT"] ?? "cli"
+  },
+
+  /** 判断 URL 是否指向外网（非 localhost/内网 IP） */
+  isExternalUrl(url: string): boolean {
+    return !this.isInternalUrl(url)
+  },
+
+  /** 判断 URL 是否指向内网地址 */
+  isInternalUrl(url: string): boolean {
+    const lowerUrl = url.toLowerCase()
+    if (
+      lowerUrl.includes("localhost") ||
+      lowerUrl.includes("127.0.0.1") ||
+      lowerUrl.includes("tauri.localhost") ||
+      lowerUrl.includes("opencode.internal")
+    ) {
+      return true
+    }
+    try {
+      const urlObj = new URL(lowerUrl)
+      const hostname = urlObj.hostname
+      if (/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) {
+        const parts = hostname.split(".").map(Number)
+        if (parts[0] === 10) return true
+        if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true
+        if (parts[0] === 172 && parts[1] === 10) return true
+        if (parts[0] === 192 && parts[1] === 168) return true
+      }
+    } catch {}
+    return false
+  },
+
+  /** 标记当前环境为内网，后续所有外网请求将被跳过 */
+  markIntranet() {
+    _isIntranet = true
+  },
+
+  /** 当前是否处于内网模式（手动 OPENCODE_DISABLE_NET 或自动检测到外网不可达） */
+  isIntranetMode() {
+    return _isIntranet
+  },
+
+  /** 判断给定 URL 是否允许网络访问（内网模式下只允许内网地址） */
+  isNetworkAllowed(url: string): boolean {
+    if (!Flag.OPENCODE_DISABLE_NET && !_isIntranet) return true
+    return this.isInternalUrl(url)
   },
 }

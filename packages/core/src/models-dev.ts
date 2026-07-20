@@ -167,12 +167,24 @@ const layer = Layer.effect(
     })
 
     const fetchApi = Effect.fn("ModelsDev.fetchApi")(function* () {
-      return yield* HttpClientRequest.get(`${source}/api.json`).pipe(
+      if (!Flag.isNetworkAllowed(source)) {
+        return yield* Effect.fail(new Error("network disabled"))
+      }
+      const result = yield* HttpClientRequest.get(`${source}/api.json`).pipe(
         HttpClientRequest.setHeader("User-Agent", USER_AGENT),
         http.execute,
         Effect.flatMap((res) => res.text),
         Effect.timeout("10 seconds"),
+        Effect.catch((e: unknown) => {
+          // 外网请求失败 → 自动标记内网模式，后续请求直接跳过
+          if (!Flag.isIntranetMode() && Flag.isExternalUrl(source)) {
+            Flag.markIntranet()
+            Effect.logInfo("detected intranet environment: external network unreachable", { source })
+          }
+          return Effect.fail(e)
+        }),
       )
+      return result
     })
 
     const loadFromDisk = fs.readJson(Flag.OPENCODE_MODELS_PATH ?? filepath).pipe(

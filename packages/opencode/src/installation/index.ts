@@ -14,6 +14,7 @@ import semver from "semver"
 import { InstallationChannel, InstallationVersion } from "@opencode-ai/core/installation/version"
 import { NpmConfig } from "@opencode-ai/core/npm-config"
 import { InstallationEvent } from "@opencode-ai/schema/installation-event"
+import { Flag } from "@opencode-ai/core/flag/flag"
 
 export type Method = "curl" | "npm" | "yarn" | "pnpm" | "bun" | "brew" | "scoop" | "choco" | "unknown"
 
@@ -206,6 +207,9 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
         return "unknown" as Method
       }),
       latest: Effect.fn("Installation.latest")(function* (installMethod?: Method) {
+        if (!Flag.isNetworkAllowed("https://api.github.com/repos/anomalyco/opencode/releases/latest")) {
+          return InstallationVersion
+        }
         const detectedMethod = installMethod || (yield* result.method())
 
         if (detectedMethod === "brew") {

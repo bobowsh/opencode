@@ -14,6 +14,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { trimDiff } from "./edit"
 import { assertExternalDirectoryEffect } from "./external-directory"
 import * as Bom from "@/util/bom"
+import * as Encoding from "@/util/encoding"
 
 const MAX_PROJECT_DIAGNOSTICS_FILES = 5
 
@@ -21,6 +22,10 @@ export const Parameters = Schema.Struct({
   content: Schema.String.annotate({ description: "The content to write to the file" }),
   filePath: Schema.String.annotate({
     description: "The absolute path to the file to write (must be absolute, not relative)",
+  }),
+  encoding: Schema.optional(Schema.String).annotate({
+    description:
+      "The character encoding to use. Supported: 'utf-8' and 'gbk'. If omitted, the encoding is auto-detected from the existing file (utf-8/gbk), defaulting to utf-8 for new files.",
   }),
 })
 
@@ -35,7 +40,7 @@ export const WriteTool = Tool.define(
     return {
       description: DESCRIPTION,
       parameters: Parameters,
-      execute: (params: { content: string; filePath: string }, ctx: Tool.Context) =>
+      execute: (params: Schema.Schema.Type<typeof Parameters>, ctx: Tool.Context) =>
         Effect.gen(function* () {
           const instance = yield* InstanceState.context
           const filepath = path.isAbsolute(params.filePath)
@@ -44,8 +49,16 @@ export const WriteTool = Tool.define(
           yield* assertExternalDirectoryEffect(ctx, filepath)
 
           const exists = yield* fs.existsSafe(filepath)
-          const source = exists ? yield* Bom.readFile(fs, filepath) : { bom: false, text: "" }
-          const next = Bom.split(params.content)
+          const existingBytes = exists ? yield* fs.readFile(filepath) : undefined
+          const encoding = Encoding.resolve(params.encoding, existingBytes)
+
+          // BOM and formatting (prettier) only apply to utf-8; gbk writes skip both
+          // to preserve the non-utf-8 byte layout.
+          const source =
+            encoding === "gbk"
+              ? { bom: false, text: existingBytes ? Encoding.decode(existingBytes, "gbk") : "" }
+              : Bom.split(existingBytes ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(existingBytes) : "")
+          const next = encoding === "gbk" ? { bom: false, text: params.content } : Bom.split(params.content)
           const desiredBom = source.bom || next.bom
           const contentOld = source.text
           const contentNew = next.text
@@ -61,9 +74,13 @@ export const WriteTool = Tool.define(
             },
           })
 
-          yield* fs.writeWithDirs(filepath, Bom.join(contentNew, desiredBom))
-          if (yield* format.file(filepath)) {
-            yield* Bom.syncFile(fs, filepath, desiredBom)
+          if (encoding === "gbk") {
+            yield* fs.writeWithDirs(filepath, Encoding.encode(contentNew, "gbk"))
+          } else {
+            yield* fs.writeWithDirs(filepath, Bom.join(contentNew, desiredBom))
+            if (yield* format.file(filepath)) {
+              yield* Bom.syncFile(fs, filepath, desiredBom)
+            }
           }
           yield* events.publish(FileSystem.Event.Edited, { file: filepath })
           yield* events.publish(Watcher.Event.Updated, {

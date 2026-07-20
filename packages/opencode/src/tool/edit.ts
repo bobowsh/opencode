@@ -18,6 +18,7 @@ import { Snapshot } from "@/snapshot"
 import { assertExternalDirectoryEffect } from "./external-directory"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Bom from "@/util/bom"
+import * as Encoding from "@/util/encoding"
 
 function normalizeLineEndings(text: string): string {
   return text.replaceAll("\r\n", "\n")
@@ -52,6 +53,10 @@ export const Parameters = Schema.Struct({
   }),
   replaceAll: Schema.optional(Schema.Boolean).annotate({
     description: "Replace all occurrences of oldString (default false)",
+  }),
+  encoding: Schema.optional(Schema.String).annotate({
+    description:
+      "The character encoding of the file. Supported: 'utf-8' and 'gbk'. If omitted, the encoding is auto-detected (utf-8/gbk) for existing files, defaulting to utf-8 for new files.",
   }),
 })
 
@@ -94,7 +99,8 @@ export const EditTool = Tool.define(
                     "oldString cannot be empty when editing an existing file. Provide the exact text to replace, or use write for an intentional full-file replacement.",
                   )
                 }
-                const next = Bom.split(params.newString)
+                const encoding = Encoding.normalize(params.encoding) ?? "utf-8"
+                const next = encoding === "gbk" ? { bom: false, text: params.newString } : Bom.split(params.newString)
                 const desiredBom = next.bom
                 contentOld = ""
                 contentNew = next.text
@@ -108,9 +114,13 @@ export const EditTool = Tool.define(
                     diff,
                   },
                 })
-                yield* afs.writeWithDirs(filePath, Bom.join(contentNew, desiredBom))
-                if (yield* format.file(filePath)) {
-                  contentNew = yield* Bom.syncFile(afs, filePath, desiredBom)
+                if (encoding === "gbk") {
+                  yield* afs.writeWithDirs(filePath, Encoding.encode(contentNew, "gbk"))
+                } else {
+                  yield* afs.writeWithDirs(filePath, Bom.join(contentNew, desiredBom))
+                  if (yield* format.file(filePath)) {
+                    contentNew = yield* Bom.syncFile(afs, filePath, desiredBom)
+                  }
                 }
                 yield* events.publish(FileSystem.Event.Edited, { file: filePath })
                 yield* events.publish(Watcher.Event.Updated, {
@@ -123,14 +133,22 @@ export const EditTool = Tool.define(
               const info = yield* afs.stat(filePath).pipe(Effect.catch(() => Effect.succeed(undefined)))
               if (!info) throw new Error(`File ${filePath} not found`)
               if (info.type === "Directory") throw new Error(`Path is a directory, not a file: ${filePath}`)
-              const source = yield* Bom.readFile(afs, filePath)
+              const existingBytes = yield* afs.readFile(filePath)
+              const encoding = Encoding.resolve(params.encoding, existingBytes)
+              const source =
+                encoding === "gbk"
+                  ? { bom: false, text: Encoding.decode(existingBytes, "gbk") }
+                  : Bom.split(new TextDecoder("utf-8", { ignoreBOM: true }).decode(existingBytes))
               contentOld = source.text
 
               const ending = detectLineEnding(contentOld)
               const old = convertToLineEnding(normalizeLineEndings(params.oldString), ending)
               const replacement = convertToLineEnding(normalizeLineEndings(params.newString), ending)
 
-              const next = Bom.split(replace(contentOld, old, replacement, params.replaceAll))
+              const next =
+                encoding === "gbk"
+                  ? { bom: false, text: replace(contentOld, old, replacement, params.replaceAll) }
+                  : Bom.split(replace(contentOld, old, replacement, params.replaceAll))
               const desiredBom = source.bom || next.bom
               contentNew = next.text
 
@@ -152,9 +170,13 @@ export const EditTool = Tool.define(
                 },
               })
 
-              yield* afs.writeWithDirs(filePath, Bom.join(contentNew, desiredBom))
-              if (yield* format.file(filePath)) {
-                contentNew = yield* Bom.syncFile(afs, filePath, desiredBom)
+              if (encoding === "gbk") {
+                yield* afs.writeWithDirs(filePath, Encoding.encode(contentNew, "gbk"))
+              } else {
+                yield* afs.writeWithDirs(filePath, Bom.join(contentNew, desiredBom))
+                if (yield* format.file(filePath)) {
+                  contentNew = yield* Bom.syncFile(afs, filePath, desiredBom)
+                }
               }
               yield* events.publish(FileSystem.Event.Edited, { file: filePath })
               yield* events.publish(Watcher.Event.Updated, {

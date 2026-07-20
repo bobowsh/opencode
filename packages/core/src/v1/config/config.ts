@@ -133,6 +133,18 @@ export const Info = Schema.Struct({
   enterprise: Schema.optional(
     Schema.Struct({ url: Schema.optional(Schema.String).annotate({ description: "Enterprise URL" }) }),
   ),
+  file_encoding: Schema.optional(
+    Schema.Struct({
+      map: Schema.optional(Schema.Record(Schema.String, Schema.Literals(["gbk", "utf8"]))).annotate({
+        description: "File extension to encoding map, e.g. { \".cpp\": \"gbk\" }",
+      }),
+      default: Schema.optional(Schema.Literals(["gbk", "utf8"])).annotate({
+        description: "Default encoding for unmatched file types",
+      }),
+    }),
+  ).annotate({
+    description: "File encoding configuration for read/write/edit tools",
+  }),
   tool_output: Schema.optional(
     Schema.Struct({
       max_lines: Schema.optional(PositiveInt).annotate({
